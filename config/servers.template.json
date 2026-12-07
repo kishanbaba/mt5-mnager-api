@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "updated_at_utc": "2026-12-08T00:00:00Z",
+  "sha256": "template",
+  "payload": {
+    "servers": [
+      {
+        "server_id": "demo_server_1",
+        "display_name": "Demo MT5 Server 1",
+        "address": "127.0.0.1:443",
+        "manager_login": 1001,
+        "password_secret_id": "mt5_srv_demo_server_1_pwd",
+        "enabled": false,
+        "pump_mode": 0,
+        "connect_timeout_ms": 30000,
+        "reconnect_min_delay_s": 2.0,
+        "reconnect_max_delay_s": 60.0,
+        "tick_symbols_mode": "configured_list",
+        "tick_symbols": ["EURUSD"],
+        "enable_book_stream": false,
+        "enable_unverified_experimental_sinks": false
+      }
+    ]
+  }
+}
+

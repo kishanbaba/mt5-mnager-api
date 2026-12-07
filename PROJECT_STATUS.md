@@ -1,33 +1,28 @@
 # MT5 Manager Gateway — Project Status
 
-**Current Stage:** Planning and Architecture Specification  
-**Coding Authorization:** **NOT YET AUTHORIZED** (Awaiting project-owner specification approval)
+**Current Stage:** V1.0 Read-Only Implementation, Testing & Portable Packaging Complete  
+**Coding Authorization:** Authorized by Owner (Master Execution Order)  
+**Scope Boundary:** Strictly **Read-Only V1.0** (No trading or financial write operations; V2.0 deferred 6+ months)
 
-## Approved Product Decisions
-- Multiple MT5 Manager servers (official `MT5Manager` Python SDK).
-- Windows x64 primary platform.
-- Portable ZIP distribution only (`MT5ManagerGateway_Portable.zip`); no traditional installer in V1.0.
-- REST API (`/api/v1/`), WebSocket + REST polling, and MCP server sharing one central service & authorization layer.
-- Local file-based storage only (no external databases).
-- Local web administration panel (`127.0.0.1` default).
-- Offline asymmetric license-key activation.
-- V1.0 is strictly **read-only** monitoring, reporting, market data, and event streaming.
-- V2.0 full trading & financial operations deferred to a future milestone after six months.
+## Approved Product & Engineering Decisions
+- **Runtime & Platform:** Python `3.14.4` Windows x64 embeddable runtime (Win 10 min, Win 11 target, Win Server 2019 validated).
+- **MT5 SDK:** Official MetaQuotes `MT5Manager 5.0.5735` (`ManagerAPI` only for V1.0; `AdminAPI` not required).
+- **Multi-Server Architecture:** Dedicated isolated worker subprocess per MT5 server, unique `data_path`, authenticated local IPC (`64 MB` buffer), heartbeats, and crash recovery.
+- **Interfaces:**
+  - REST API (`/api/v1/`, 39 `GET`-only endpoints, `limit=100` default / `1000` max, unlimited historical date range, sorting, no automatic PII masking).
+  - WebSocket (`/ws/v1/events`) + REST polling (`100,000` events/server, `24h` WAL retention, in-memory tick throttling).
+  - MCP Server (`stdio` transport only, 21 read-only tools, 3 resources, 2 prompts).
+  - Local Admin Panel (`https://127.0.0.1:8443/admin`, Argon2id + RFC 6238 TOTP, localhost-only by default).
+- **Auth & Isolation:** `mt5gw_live_<id>_<secret>` tokens, dual-key rotation grace window, deny-first per-server/group/login/symbol/capability scopes.
+- **Storage & Licensing:** Local file storage only (DPAPI vault, atomic JSON, `.bak1`/`.bak2`, zero external DBs); perpetual offline Ed25519 license with `MachineGuid` soft binding, max 2 activations, offline transfer receipt, and read-only degraded mode.
+- **Portable Distribution:** `dist/MT5ManagerGateway_Portable.zip` (`install_mt5_sdk.bat` customer-provided SDK workflow active pending `OD-09` written permission).
 
-## Current Phase Progress
-- [x] Folder structure initialized (`application/`, `config/`, `tests/`, `scripts/` reserved empty)
-- [x] Local Python (`3.14.4` x64) and `mt5manager` (`5.0.5735`) SDK introspected & documented (`planning/SDK_METHOD_INVENTORY.md`)
-- [x] System, Multi-Server, Security, and Storage architectures specified
-- [x] REST API (36 endpoints), WebSocket protocol, and MCP Server (18 tools) specified
-- [x] Roadmap, Testing Strategy, Coding Standards, Offline Licensing, and Portable Packaging documented
-- [x] Master Project Specification, Feature Matrix, Open Decisions, and Acceptance Criteria completed
-- [ ] Live MT5 server verification items (`OD-15`)
-- [ ] Project-owner resolution of `planning/OPEN_DECISIONS.md`
-- [ ] Explicit project-owner authorization to start Phase 1 implementation
+## OD-15 Status (Partially Verified — Tracked Non-Blocking Risk)
+- **Verified:** `ManagerAPI` connect/disconnect/reconnect, sticky `LastError()`, `MTUser` (48 fields) & `MTAccount` (24 fields) in `pump_mode=0`, `ManagerAPI` V1.0 sufficiency, two-process worker isolation, `OnConnect()`, `OnDisconnect()`, `OnTick(str, MTTickShort)`, `OnTickStat(MTTickStat)`, `OnBook(MTBook)`, and `*Sync()`.
+- **Still Open (Disabled/Gated Off):** Live `OnOrderAdd/Update/Delete`, `OnDealAdd/Update/Delete`, `OnAccountMarginCall*/StopOut*` callbacks and minimal `DealSubscribe` pump flag remain isolated behind `enable_unverified_experimental_sinks=false`.
 
-## Not Yet Authorized
-- Gateway application code (`application/`), configuration templates (`config/`), automated tests (`tests/`), or build scripts (`scripts/`).
-- Production REST, WebSocket, MCP, Admin Panel, or MT5 connection workers.
-- Trading execution operations (excluded from V1.0 entirely).
-- Portable ZIP executable packaging.
-
+## Trackers & Release Evidence
+- Progress Tracker: `IMPLEMENTATION_PROGRESS.md`
+- Test Evidence: `TEST_RESULTS.md`
+- Release Acceptance: `RELEASE_CHECKLIST.md`
+- Open Decisions: `planning/OPEN_DECISIONS.md`

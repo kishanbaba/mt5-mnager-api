@@ -1,33 +1,25 @@
-# MT5 Manager Gateway
+# MT5 Manager Gateway (V1.0 Read-Only)
 
-Commercial-grade, portable Windows x64 Python gateway connecting multiple MetaTrader 5 Manager servers via MetaQuotes' official `MT5Manager` SDK, exposing unified **read-only (V1.0)** **REST**, **WebSocket**, and **Model Context Protocol (MCP)** interfaces with strict customer data isolation, local file storage, a local web administration panel, and offline licensing.
+Commercial-grade, portable Windows x64 Python gateway connecting multiple MetaTrader 5 Manager servers via MetaQuotes' official `MT5Manager` SDK (`ManagerAPI`), exposing unified **read-only** **REST (`/api/v1/`)**, **WebSocket (`/ws/v1/events`)**, and **MCP (`stdio`)** interfaces with centralized deny-first customer data isolation, local DPAPI/file storage, a local HTTPS administration panel (`https://127.0.0.1:8443/admin` with TOTP), and perpetual offline Ed25519 licensing.
 
-> **Current Stage:** Planning & Architecture Specification (`PROJECT_STATUS.md`). Coding has **not** yet been authorized.
+> **Status:** V1.0 implementation, automated testing, and `dist/MT5ManagerGateway_Portable.zip` packaging complete. See [PROJECT_STATUS.md](PROJECT_STATUS.md), [TEST_RESULTS.md](TEST_RESULTS.md), and [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
-## Key Documentation
+## Quick Commands (Development)
+```powershell
+# Run full automated test suite (18 tests)
+python -m pytest -v
 
-- **Project Context & Reference (Source Material):**
-  - [AI Agent Understanding](docs/01-project-understanding/AI_AGENT_UNDERSTANDING.md)
-  - [MT5Manager Python SDK Blueprint](docs/02-technical-reference/mt5manager_python_sdk_mcp_server_blueprint.md)
-- **Master Specification:**
-  - [Master Project Specification](docs/MASTER_PROJECT_SPECIFICATION.md)
-- **Architecture:**
-  - [System Architecture](docs/03-architecture/SYSTEM_ARCHITECTURE.md)
-  - [Multi-Server Architecture](docs/03-architecture/MULTI_SERVER_ARCHITECTURE.md)
-  - [Security Architecture](docs/03-architecture/SECURITY_ARCHITECTURE.md)
-  - [Data Storage Architecture](docs/03-architecture/DATA_STORAGE_ARCHITECTURE.md)
-- **API & Protocol Specifications (V1.0 Read-Only):**
-  - [REST API Specification (`/api/v1/`)](docs/04-api/REST_API_SPECIFICATION.md)
-  - [WebSocket Event Specification (`/ws/v1/events`)](docs/04-api/WEBSOCKET_EVENT_SPECIFICATION.md)
-  - [MCP Tool Specification](docs/04-api/MCP_TOOL_SPECIFICATION.md)
-- **Development, Licensing & Release:**
-  - [Development Roadmap](docs/05-development/DEVELOPMENT_ROADMAP.md)
-  - [Testing Strategy](docs/05-development/TESTING_STRATEGY.md)
-  - [Coding Standards](docs/05-development/CODING_STANDARDS.md)
-  - [Offline License Specification](docs/06-licensing/OFFLINE_LICENSE_SPECIFICATION.md)
-  - [Portable Packaging (`MT5ManagerGateway_Portable.zip`)](docs/07-release/PORTABLE_PACKAGING.md)
-- **Planning & SDK Verification:**
-  - [Verified SDK Method Inventory (`mt5manager 5.0.5735`)](planning/SDK_METHOD_INVENTORY.md)
-  - [Feature Matrix](planning/FEATURE_MATRIX.md)
-  - [Open Decisions](planning/OPEN_DECISIONS.md)
-  - [V1.0 Acceptance Criteria](planning/ACCEPTANCE_CRITERIA.md)
+# Run local diagnostics
+$env:PYTHONPATH="application"; python -m mt5_gateway doctor
+
+# Build portable distribution ZIP (dist/MT5ManagerGateway_Portable.zip)
+powershell -ExecutionPolicy Bypass -File scripts\build_portable_zip.ps1
+```
+
+## Documentation Suite
+
+- **Status & Trackers:** [PROJECT_STATUS.md](PROJECT_STATUS.md) | [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md) | [TEST_RESULTS.md](TEST_RESULTS.md) | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | [OPEN_DECISIONS.md](planning/OPEN_DECISIONS.md)
+- **Master & Architecture Specs:** [MASTER_PROJECT_SPECIFICATION.md](docs/MASTER_PROJECT_SPECIFICATION.md) | [SYSTEM_ARCHITECTURE.md](docs/03-architecture/SYSTEM_ARCHITECTURE.md) | [MULTI_SERVER_ARCHITECTURE.md](docs/03-architecture/MULTI_SERVER_ARCHITECTURE.md) | [SECURITY_ARCHITECTURE.md](docs/03-architecture/SECURITY_ARCHITECTURE.md) | [DATA_STORAGE_ARCHITECTURE.md](docs/03-architecture/DATA_STORAGE_ARCHITECTURE.md)
+- **API & Protocol Specs:** [REST_API_SPECIFICATION.md](docs/04-api/REST_API_SPECIFICATION.md) | [WEBSOCKET_EVENT_SPECIFICATION.md](docs/04-api/WEBSOCKET_EVENT_SPECIFICATION.md) | [MCP_TOOL_SPECIFICATION.md](docs/04-api/MCP_TOOL_SPECIFICATION.md)
+- **SDK & OD-15 Validation:** [SDK_METHOD_INVENTORY.md](planning/SDK_METHOD_INVENTORY.md) | [OD15_LIVE_SDK_VALIDATION_REPORT.md](docs/02-technical-reference/OD15_LIVE_SDK_VALIDATION_REPORT.md) | [OD15_CALLBACK_SIGNATURES.md](docs/02-technical-reference/OD15_CALLBACK_SIGNATURES.md) | [OD15_PUMP_MODE_AND_FIELDS.md](docs/02-technical-reference/OD15_PUMP_MODE_AND_FIELDS.md) | [OD15_MULTISERVER_VALIDATION.md](docs/02-technical-reference/OD15_MULTISERVER_VALIDATION.md)
+- **Release & Operator Guides:** [INSTALLATION_AND_STARTUP_GUIDE.md](docs/08-release-guides/INSTALLATION_AND_STARTUP_GUIDE.md) | [ADMINISTRATION_GUIDE.md](docs/08-release-guides/ADMINISTRATION_GUIDE.md) | [SECURITY_GUIDE.md](docs/08-release-guides/SECURITY_GUIDE.md) | [TROUBLESHOOTING_GUIDE.md](docs/08-release-guides/TROUBLESHOOTING_GUIDE.md) | [RELEASE_NOTES_V1.md](docs/08-release-guides/RELEASE_NOTES_V1.md)

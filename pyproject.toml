@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mt5-manager-gateway"
+version = "1.0.0a1"
+description = "MT5 Manager Gateway V1.0 (Read-Only Monitoring & Integration Gateway)"
+requires-python = ">=3.14"
+dependencies = [
+    "MT5Manager==5.0.5735",
+    "numpy>=1.7",
+    "fastapi>=0.139.0",
+    "uvicorn>=0.50.2",
+    "websockets>=15.0",
+    "pydantic>=2.13.4",
+    "cryptography>=49.0.0",
+    "argon2-cffi>=25.1.0",
+    "mcp>=1.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["application"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+src = ["application", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "S104", "S105", "S106", "S110", "S112", "S311", "S603", "B008", "E501"]

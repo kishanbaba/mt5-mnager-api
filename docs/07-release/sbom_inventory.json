@@ -1,0 +1,425 @@
+{
+  "generated_utc": "2026-12-07T20:26:13.250469+00:00",
+  "components": [
+    {
+      "name": "aiomysql",
+      "version": "0.3.2",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "alembic",
+      "version": "1.18.5",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "annotated-doc",
+      "version": "0.0.4",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.7.0",
+      "license": "Unknown",
+      "author": "Unknown"
+    },
+    {
+      "name": "anyio",
+      "version": "4.14.1",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "argon2-cffi",
+      "version": "25.1.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "argon2-cffi-bindings",
+      "version": "25.1.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "bcrypt",
+      "version": "5.0.0",
+      "license": "Apache-2.0",
+      "author": "Unknown"
+    },
+    {
+      "name": "certifi",
+      "version": "2026.6.17",
+      "license": "MPL-2.0",
+      "author": "Kenneth Reitz"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.0",
+      "license": "MIT-0",
+      "author": "Armin Rigo, Maciej Fijalkowski"
+    },
+    {
+      "name": "click",
+      "version": "8.4.2",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "colorama",
+      "version": "0.4.6",
+      "license": "Unknown",
+      "author": "Unknown"
+    },
+    {
+      "name": "cryptography",
+      "version": "49.0.0",
+      "license": "Apache-2.0 OR BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "license": "MIT",
+      "author": "See AUTHORS.txt"
+    },
+    {
+      "name": "fastapi",
+      "version": "0.139.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "greenlet",
+      "version": "3.5.3",
+      "license": "MIT AND PSF-2.0",
+      "author": "Unknown"
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "license": "MIT",
+      "author": "Nathaniel J. Smith"
+    },
+    {
+      "name": "httpcore",
+      "version": "1.0.9",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "httpcore2",
+      "version": "2.18.1",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "httpx",
+      "version": "0.28.1",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "httpx2",
+      "version": "2.18.1",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "idna",
+      "version": "3.18",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "iniconfig",
+      "version": "2.3.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "jsonschema",
+      "version": "4.26.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "jsonschema-specifications",
+      "version": "2025.9.1",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "libusb1",
+      "version": "3.4.0",
+      "license": "LGPL-2.1-or-later",
+      "author": "Vincent Pelletier"
+    },
+    {
+      "name": "Mako",
+      "version": "1.3.12",
+      "license": "MIT",
+      "author": "Mike Bayer"
+    },
+    {
+      "name": "MarkupSafe",
+      "version": "3.0.3",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "mcp",
+      "version": "2.3.0",
+      "license": "MIT",
+      "author": "Model Context Protocol a Series of LF Projects, LLC."
+    },
+    {
+      "name": "mcp-types",
+      "version": "2.3.0",
+      "license": "MIT",
+      "author": "Model Context Protocol a Series of LF Projects, LLC."
+    },
+    {
+      "name": "mt5manager",
+      "version": "5.0.5735",
+      "license": "MIT",
+      "author": "MetaQuotes Ltd."
+    },
+    {
+      "name": "ndeflib",
+      "version": "0.3.3",
+      "license": "ISC",
+      "author": "Stephen Tiedemann"
+    },
+    {
+      "name": "nfcpy",
+      "version": "1.0.4",
+      "license": "EUPL",
+      "author": "Stephen Tiedemann"
+    },
+    {
+      "name": "numpy",
+      "version": "2.4.4",
+      "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+      "author": "Travis E. Oliphant et al."
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "license": "MIT",
+      "author": "See AUTHORS"
+    },
+    {
+      "name": "opentelemetry-api",
+      "version": "1.46.1",
+      "license": "Apache-2.0",
+      "author": "Unknown"
+    },
+    {
+      "name": "packaging",
+      "version": "26.2",
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "pip",
+      "version": "26.0.1",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "pluggy",
+      "version": "1.6.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.0",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "pycryptodome",
+      "version": "3.23.0",
+      "license": "BSD, Public Domain",
+      "author": "Helder Eijs"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.13.4",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "pydantic-settings",
+      "version": "2.14.2",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.46.4",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "pyDes",
+      "version": "2.0.1",
+      "license": "MIT",
+      "author": "Todd Whiteman"
+    },
+    {
+      "name": "Pygments",
+      "version": "2.20.0",
+      "license": "BSD-2-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "PyJWT",
+      "version": "2.13.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "pylibsdm",
+      "version": "1.0.0a0.dev2",
+      "license": "Apache-2.0",
+      "author": "Dominik George"
+    },
+    {
+      "name": "PyMySQL",
+      "version": "1.2.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "pypdf",
+      "version": "6.16.1",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "pyserial",
+      "version": "3.5",
+      "license": "BSD",
+      "author": "Chris Liechti"
+    },
+    {
+      "name": "pytest",
+      "version": "9.1.1",
+      "license": "MIT",
+      "author": "Brianna Laugher, Bruno Oliveira, Floris Bruynooghe, Freya Bruhin, Holger Krekel, Others (See AUTHORS), Ronny Pfannschmidt"
+    },
+    {
+      "name": "pytest-asyncio",
+      "version": "1.5.0",
+      "license": "Apache-2.0",
+      "author": "Unknown"
+    },
+    {
+      "name": "python-dotenv",
+      "version": "1.2.2",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "python-multipart",
+      "version": "0.0.34",
+      "license": "Apache-2.0",
+      "author": "Unknown"
+    },
+    {
+      "name": "python-telegram-bot",
+      "version": "22.8",
+      "license": "LGPL-3.0-only",
+      "author": "Unknown"
+    },
+    {
+      "name": "pywin32",
+      "version": "312",
+      "license": "PSF",
+      "author": "Mark Hammond (et al)"
+    },
+    {
+      "name": "redis",
+      "version": "8.0.1",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "referencing",
+      "version": "0.37.0",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "rpds-py",
+      "version": "2026.9.1",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "ruff",
+      "version": "0.17.6",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "SQLAlchemy",
+      "version": "2.0.51",
+      "license": "MIT",
+      "author": "Mike Bayer"
+    },
+    {
+      "name": "sse-starlette",
+      "version": "3.7.1",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "starlette",
+      "version": "1.3.1",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "truststore",
+      "version": "0.10.5",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.2",
+      "license": "MIT",
+      "author": "Unknown"
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.16.0",
+      "license": "PSF-2.0",
+      "author": "Unknown"
+    },
+    {
+      "name": "uvicorn",
+      "version": "0.50.2",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    },
+    {
+      "name": "websockets",
+      "version": "17.4",
+      "license": "BSD-3-Clause",
+      "author": "Unknown"
+    }
+  ]
+}
