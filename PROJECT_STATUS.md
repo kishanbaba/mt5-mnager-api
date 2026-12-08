@@ -1,25 +1,26 @@
 # MT5 Manager Gateway — Project Status
 
-**Current Stage:** V1.0 Release Candidate 2 (`RC2`) — Final Release Readiness & Commercial Delivery Preparation Complete  
-**Coding Authorization:** Authorized by Owner (Master Execution Order, Master Task 2, Master Task 3)  
+**Current Stage:** Master Task 5 Complete (`RC4` Built with Admin System Inspector & Safe Diagnostics; **PILOT READY WITH CONDITIONS**, NOT GA)  
+**Coding Authorization:** Authorized by Owner (Master Execution Order, Master Tasks 2, 3, 4 & 5)  
 **Scope Boundary:** Strictly **Read-Only V1.0** (No trading or financial write operations; V2.0 deferred)
 
-## Production & Commercial Readiness Summary
-- **Production License Infrastructure:** External production Ed25519 signing keypair generated outside repo & ZIP (`e9f8ed17738750fd`), production public verification key embedded in `app_runtime.py`, offline owner `scripts/license_issuer.py` utility built, perpetual / 2-activation `MachineGuid` / manual offline transfer / `OD-06` zero-new-connection degraded mode verified. **Zero customer licenses issued.**
-- **Customer First-Run & Operational Guides:** Guided `setup_gateway.bat` (`mt5-gateway setup`), `verify-license`, `verify-connectivity`, `verify_compatibility.bat`, Windows NTFS DACL hardening (`icacls`), and complete operational/upgrade/API/MCP/licensing documentation bundled in RC2.
-- **Artifacts:**
-  - Release Candidate 2: `dist\MT5ManagerGateway_Portable_RC2.zip` (`40,970,797` bytes, SHA-256 `184844c855ebdf7367ad3de8e0e211221b4680df726d2fdc8748505c1919c9f9`)
-  - Rollback Candidate 1 (unchanged): `dist\MT5ManagerGateway_Portable_RC1.zip` (`40,956,232` bytes, SHA-256 `5a0e915de831c918794e6939e303f768649fd63e7de8d3746c818dccee9de96e`)
-  - Checksums: `dist\SHA256SUMS.txt`
-- **External / Pre-GA Gates Remaining (Do Not Declare GA Until Resolved):**
-  1. Owner legal confirmation for `OD-09` (`MT5APIManager64.dll` customer-supplied workflow vs written redistribution permission).
-  2. Clean VM runs of `verify_compatibility.bat` on Windows 10 x64, Windows 11 x64, Windows Server 2022, and Windows Server 2025 (**NOT TESTED** externally).
-  3. Dual distinct live MT5 host benchmark (`OD-14`) and optional `OD-15` live trade/margin event capture.
+## Verified Release Candidates & Checksums (`dist\SHA256SUMS.txt`)
+- **`RC4` (Current Pilot Candidate with System Inspector):** `dist\MT5ManagerGateway_Portable_RC4.zip` (`40,995,133` bytes, SHA-256 `5c9ee19bd52058efd7a2e27a1765e2ab14a993fa995cd1a7fab52bb9ab6049f4`)
+- **`RC3` (Preserved Unchanged):** `dist\MT5ManagerGateway_Portable_RC3.zip` (`40,970,957` bytes, SHA-256 `f853d6d9186ac1cade23b3e5080fca94fd36406b4b10ecdb3e557e3247d9451d`)
+- **`RC2` (Preserved Unchanged):** `dist\MT5ManagerGateway_Portable_RC2.zip` (`40,970,797` bytes, SHA-256 `184844c855ebdf7367ad3de8e0e211221b4680df726d2fdc8748505c1919c9f9`)
+- **`RC1` (Preserved Unchanged):** `dist\MT5ManagerGateway_Portable_RC1.zip` (`40,956,232` bytes, SHA-256 `5a0e915de831c918794e6939e303f768649fd63e7de8d3746c818dccee9de96e`)
 
-## Audit & Readiness Documentation
-- [FINAL_RELEASE_READINESS_REPORT.md](docs/07-release/FINAL_RELEASE_READINESS_REPORT.md)
-- [LICENSE_GENERATION_GUIDE.md](docs/07-release/LICENSE_GENERATION_GUIDE.md)
-- [CUSTOMER_DEPLOYMENT_GUIDE.md](docs/07-release/CUSTOMER_DEPLOYMENT_GUIDE.md)
-- [SECURITY_AUDIT_REPORT.md](docs/07-release/SECURITY_AUDIT_REPORT.md)
-- [FINAL_TEST_REPORT.md](docs/07-release/FINAL_TEST_REPORT.md)
-- [REQUIREMENT_TRACEABILITY.md](docs/07-release/REQUIREMENT_TRACEABILITY.md)
+## Independent Audit Status Summary
+- **Technical & Security Verification:** **`40/40` pytest tests PASS** (including `tests/test_system_inspector.py`), `ruff=0`, `pip check=0`, `compileall=0`, AST scan clean. Fixed 4 defects found during RC2 independent audit (`AUD-01`..`AUD-04`). See [SYSTEM_INSPECTOR_GUIDE.md](docs/08-release-guides/SYSTEM_INSPECTOR_GUIDE.md).
+- **Live & External Coverage:** Live owner test server read-only `ManagerAPI` ops & reconnect verified (`PASS`); Windows Server 2019 x64 isolated 20-step pilot verified (`PASS`). Windows 10/11/2022/2025 VMs, non-admin service account, and 2nd distinct MT5 host remain **NOT TESTED**; `OD-15` trade/margin callbacks remain **BLOCKED** & gated off.
+- **Legal Gate (`OD-09`):** Remains pending written MetaQuotes permission or explicit owner sign-off on customer-supplied SDK distribution model.
+
+## Independent Audit Evidence Suite (`docs/07-release/`)
+- [FINAL_PILOT_READINESS_REPORT.md](docs/07-release/FINAL_PILOT_READINESS_REPORT.md)
+- [INDEPENDENT_RC2_AUDIT_REPORT.md](docs/07-release/INDEPENDENT_RC2_AUDIT_REPORT.md)
+- [CONTROLLED_PILOT_CHECKLIST.md](docs/07-release/CONTROLLED_PILOT_CHECKLIST.md)
+- [PRODUCTION_KEY_BACKUP_AND_RECOVERY.md](docs/07-release/PRODUCTION_KEY_BACKUP_AND_RECOVERY.md)
+- [LICENSE_LIFECYCLE_TEST_REPORT.md](docs/07-release/LICENSE_LIFECYCLE_TEST_REPORT.md)
+- [SECURITY_REGRESSION_REPORT.md](docs/07-release/SECURITY_REGRESSION_REPORT.md)
+- [WINDOWS_COMPATIBILITY_MATRIX.md](docs/07-release/WINDOWS_COMPATIBILITY_MATRIX.md)
+- [MT5_LIVE_VALIDATION_REPORT.md](docs/07-release/MT5_LIVE_VALIDATION_REPORT.md)

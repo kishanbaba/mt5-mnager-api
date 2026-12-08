@@ -142,7 +142,7 @@ class EventPipeline:
 
         for sub in subs:
             principal = self._auth.get_principal_if_active(sub.client_id)
-            if principal is None:
+            if principal is None or not principal.policy.interfaces.websocket:
                 self._signal_close(sub)
                 continue
             if not self._authz.is_event_allowed(principal, event, self._login_group_resolver):

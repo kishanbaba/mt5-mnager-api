@@ -108,11 +108,14 @@ class GatewayPaths:
             self.apply_ntfs_acls()
 
     def apply_ntfs_acls(self) -> dict[str, bool]:
-        """Restrict sensitive directories (secure, certificates, config) on Windows NTFS."""
+        """Restrict sensitive directories (secure, certificates, config, backups, logs, data) on Windows NTFS."""
         return {
             "secure": harden_path_permissions(self.secure_dir),
             "certificates": harden_path_permissions(self.certificates_dir),
             "config": harden_path_permissions(self.config_dir),
+            "backups": harden_path_permissions(self.backups_dir),
+            "logs": harden_path_permissions(self.logs_dir),
+            "data": harden_path_permissions(self.data_dir),
         }
 
     def server_mt5_data_path(self, server_id: str) -> Path:

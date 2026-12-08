@@ -138,8 +138,8 @@ class BackupManager:
 
     def restore_backup(self, archive_path: Path, *, secrets_passphrase: str | None = None) -> list[str]:
         """Validate archive manifest + schemas in staging before applying atomically."""
-        if not archive_path.exists():
-            raise ValidationError(f"Backup archive not found: {archive_path}")
+        if archive_path.is_symlink() or not archive_path.exists():
+            raise ValidationError(f"Backup archive not found or unsafe: {archive_path}")
 
         with tempfile.TemporaryDirectory(prefix="mt5gw_restore_") as tmp_dir:
             stage = Path(tmp_dir)

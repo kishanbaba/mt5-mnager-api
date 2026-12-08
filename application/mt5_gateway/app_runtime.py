@@ -34,6 +34,7 @@ from mt5_gateway.security.authorization import AuthorizationService
 from mt5_gateway.security.licensing import LicensePolicyHooks, OfflineLicenseVerifier
 from mt5_gateway.services.admin_service import AdminService
 from mt5_gateway.services.central import CentralGatewayService
+from mt5_gateway.services.inspector_service import SystemInspectorService
 from mt5_gateway.storage.atomic_json import AtomicJsonStore, atomic_write_bytes
 from mt5_gateway.storage.audit_log import JsonlLogger
 from mt5_gateway.storage.backup import BackupManager
@@ -63,6 +64,7 @@ class GatewayRuntime:
     supervisor: WorkerSupervisor
     central_service: CentralGatewayService
     admin_service: AdminService
+    inspector_service: SystemInspectorService
 
 
 def ensure_local_admin_tls_cert(paths: GatewayPaths, cfg: ApplicationConfig) -> tuple[Path, Path]:
@@ -142,9 +144,10 @@ def build_gateway_runtime(
     admin_auth = AdminAuthManager(
         paths.config_dir / "admin_users.json", json_store, sec_log, secret_store=secret_store
     )
+    pub_key = license_public_key_bytes or _PRODUCTION_ED25519_PUBKEY
     license_verifier = OfflineLicenseVerifier(
         paths.config_dir / "license.lic",
-        license_public_key_bytes or _PRODUCTION_ED25519_PUBKEY,
+        pub_key,
         sec_log,
         policy_hooks=license_policy_hooks,
     )
@@ -176,6 +179,23 @@ def build_gateway_runtime(
         event_pipeline=event_pipeline,
         admin_auth=admin_auth,
     )
+    inspector_service = SystemInspectorService(
+        paths=paths,
+        app_config=app_cfg,
+        json_store=json_store,
+        secret_store=secret_store,
+        authenticator=authenticator,
+        authorization=authorization,
+        admin_auth=admin_auth,
+        license_verifier=license_verifier,
+        backup_manager=backup_manager,
+        event_pipeline=event_pipeline,
+        supervisor=supervisor,
+        central_service=central_service,
+        security_logger=sec_log,
+        app_logger=app_log,
+        public_key_bytes=pub_key,
+    )
     return GatewayRuntime(
         paths=paths,
         app_config=app_cfg,
@@ -193,6 +213,7 @@ def build_gateway_runtime(
         supervisor=supervisor,
         central_service=central_service,
         admin_service=admin_service,
+        inspector_service=inspector_service,
     )
 
 
@@ -292,7 +313,14 @@ def create_fastapi_app(
         )
     )
     if include_admin:
-        app.include_router(create_admin_router(runtime.app_config, runtime.admin_auth, runtime.admin_service))
+        app.include_router(
+            create_admin_router(
+                runtime.app_config,
+                runtime.admin_auth,
+                runtime.admin_service,
+                runtime.inspector_service,
+            )
+        )
 
     return app
 
@@ -307,5 +335,12 @@ def create_admin_app(runtime: GatewayRuntime) -> FastAPI:
         redoc_url=None,
     )
     _attach_common_middlewares(app, runtime)
-    app.include_router(create_admin_router(runtime.app_config, runtime.admin_auth, runtime.admin_service))
+    app.include_router(
+        create_admin_router(
+            runtime.app_config,
+            runtime.admin_auth,
+            runtime.admin_service,
+            runtime.inspector_service,
+        )
+    )
     return app

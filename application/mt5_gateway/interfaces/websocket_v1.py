@@ -165,10 +165,13 @@ def create_websocket_router(
                 op = msg.get("op")
                 req_id = msg.get("request_id")
 
-                # Re-validate client active status on every control command
+                # Re-validate client active status, WS interface, and events:read capability on every frame
                 fresh = auth.get_principal_if_active(principal.client_id)
                 if fresh is None:
                     await websocket.close(code=4401, reason="Client revoked or expired")
+                    break
+                if not fresh.policy.interfaces.websocket or "events:read" not in fresh.policy.capabilities:
+                    await websocket.close(code=4403, reason="WebSocket access revoked")
                     break
                 principal = fresh
 

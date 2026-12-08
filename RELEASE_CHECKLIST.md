@@ -1,24 +1,16 @@
-# V1.0 Release & Acceptance Checklist — MT5 Manager Gateway
+# V1.0 Release & Controlled Pilot Checklist — MT5 Manager Gateway (`RC3`)
 
-| # | Final Acceptance Condition (Section 11) | Status | Verification Evidence |
+| # | Release Gate / Acceptance Condition | Status | Verification Evidence |
 |---|---|---|---|
-| 1 | Application starts successfully | **Verified** | `mt5-gateway` CLI (`serve`, `mcp-stdio`, `doctor`, `bootstrap-admin`) & dual ASGI runtime |
-| 2 | Multiple MT5 server workers operate independently | **Verified (1 host)** | `WorkerSupervisor` isolated subprocesses + `OD15-F1` crash test + `test_live_worker_subprocess_read_only_smoke`; 2nd physical server host pending |
-| 3 | Approved REST functionality works | **Verified** | 39 `GET`-only `/api/v1/` endpoints tested in `tests/test_api_and_isolation.py` |
-| 4 | WebSocket functionality works for verified events | **Verified** | `/ws/v1/events` tested for auth, `server`/`ticks`/`book`, replay, backpressure; unverified sinks gated off (`OD-15`) |
-| 5 | MCP `stdio` works | **Verified** | `mcp 2.3.0` `stdio` server tested with 21 `read_only_hint=True` tools & isolated portable runtime check |
-| 6 | Admin panel works securely | **Verified** | `https://127.0.0.1:8443/admin`, Argon2id + RFC 6238 TOTP, CSRF, `Secure` cookie, remote IP rejection |
-| 7 | Authorization isolation tests pass | **Verified** | Cross-server, cross-group, cross-login, ticket lookup, WS & MCP isolation tests pass |
-| 8 | File storage and recovery work | **Verified** | DPAPI vault, atomic JSON + `.bak1`/`.bak2` recovery, 100k/24h WAL, encrypted backup export/restore pass |
-| 9 | Offline licensing works | **Verified** | Ed25519 perpetual signature, `MachineGuid` soft binding, max 2 activations, offline transfer receipt, degraded mode pass *(replace `_DEFAULT_PLACEHOLDER_PUBKEY` with release keypair before shipping)* |
-| 10 | No write operations are exposed | **Verified** | Route method audit + `ALLOWED_READ_ONLY_OPERATIONS` audit + WS `READ_ONLY_MODE` test + MCP `destructive_hint=False` |
-| 11 | All required automated tests pass | **Verified** | `18/18` `pytest` tests pass |
-| 12 | Portable packaging works on clean Windows | **Verified locally (Server 2019); Win10/11 VM pending** | `MT5ManagerGateway_Portable.zip` isolated extraction + `install_mt5_sdk.bat` + `diagnose_gateway.bat` pass; clean Win10/11 VM test recommended pre-GA |
-| 13 | Documentation is complete | **Verified** | Architecture, REST, WS, MCP, SDK inventory, OD-15 reports, User/Admin/Security/Troubleshooting guides, SBOM, Release Notes |
-| 14 | Final acceptance report is produced | **Verified** | `TEST_RESULTS.md`, `IMPLEMENTATION_PROGRESS.md`, `PROJECT_STATUS.md`, and this checklist |
-
-## Pre-Distribution Owner Actions
-1. Replace `_DEFAULT_PLACEHOLDER_PUBKEY` in `application/mt5_gateway/app_runtime.py` with your vendor Ed25519 public key and keep the corresponding private key air-gapped.
-2. Confirm MetaQuotes `MT5APIManager64.dll` written redistribution permission (`OD-09`) or ship with the active customer-provided `vendor/mt5_sdk/` + `install_mt5_sdk.bat` workflow.
-3. Validate `MT5ManagerGateway_Portable.zip` on a clean Windows 10/11 x64 VM (`OD-08`) and run a live trade/margin event capture if you wish to enable `OrderAdd/Update/Delete` or `DealSubscribe` streams (`OD-15`).
-
+| 1 | Strict V1.0 Read-Only Security Boundary | **PASS** | Zero write verbs, tools, WS ops, worker RPCs, or banned AST SDK calls (`38/38` pytest) |
+| 2 | Production Ed25519 Key Isolation & Verification | **PASS** | Owner private key external with restricted ACLs; zero keys in repo/git/RC1/RC2/RC3; pubkey `e9f8ed17738750fd` matched |
+| 3 | Complete License Lifecycle & Transfer (`OD-04`..`OD-07`) | **PASS** | Tested with owner key (ephemeral test `.lic`): perpetual, 2-activation max, deactivated ID replay block, tampered receipt block, `max_mt5_servers=0` degraded mode |
+| 4 | Authorization, WebSocket Isolation, MCP & Admin Security | **PASS** | Cross-tenant/server/group/login/symbol isolation, dynamic WS `4403` revocation, WAL replay parity, TOTP/CSRF/headers |
+| 5 | File-System NTFS ACLs, Backups & Operational Recovery | **PASS** | `.NET GetAccessControl` confirmed 6 dirs + `admin_key.pem` protected; disk-full `ENOSPC`, symlink refusal, `.bak2` recovery |
+| 6 | Clean-Machine 20-Step Controlled Pilot (`RC3`) | **PASS (Server 2019)** | `verify_rc3.py` passed all 20 steps cleanly on isolated extracted `MT5ManagerGateway_Portable_RC3.zip` |
+| 7 | Non-Elevated Local User Account Test | **NOT TESTED** | Host has only `Administrator` enabled; external pilot/VM under dedicated non-admin service account pending |
+| 8 | Multi-OS Compatibility (`Win 10`, `Win 11`, `Server 2022/2025`) | **NOT TESTED** | Windows Server 2019 x64 **PASS**; external VMs require running `verify_compatibility.bat` |
+| 9 | Dual Distinct Live MT5 Server Hosts (`OD-14`) | **NOT TESTED** | Live 1 host + mock dual workers **PASS**; `MT5_TEST_SERVER_2` not configured |
+| 10 | Live Order/Deal/Margin Call Event Capture (`OD-15`) | **BLOCKED** | Experimental channels remain safely disabled (`enable_unverified_experimental_sinks=false`) |
+| 11 | MetaQuotes Commercial DLL Redistribution Clearance (`OD-09`) | **PENDING (Legal Gate)** | No MetaQuotes DLLs bundled in RC1/RC2/RC3; customer-supplied `install_mt5_sdk.bat` workflow active |
+| 12 | Owner Backup Verification & Pilot/GA Sign-Off | **PENDING (Owner Action)** | Complete `PRODUCTION_KEY_BACKUP_AND_RECOVERY.md` backup test before issuing pilot licenses; **Do NOT declare GA yet** |

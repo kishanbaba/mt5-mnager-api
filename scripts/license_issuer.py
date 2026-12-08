@@ -86,6 +86,8 @@ def cmd_sign(args: argparse.Namespace) -> int:
     guids = [g.strip().lower() for g in (args.machine_guid or []) if g.strip()]
     if not guids:
         raise ValueError("At least one --machine-guid is required for MachineGuid binding (OD-04).")
+    if len(guids) != len(set(guids)):
+        raise ValueError("Duplicate --machine-guid values are not permitted.")
     if len(guids) > args.max_activations:
         raise ValueError(f"Machine GUID count ({len(guids)}) exceeds max_activations ({args.max_activations}).")
 

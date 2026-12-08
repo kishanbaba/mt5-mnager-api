@@ -9,7 +9,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SENSITIVE_KEY_RE = re.compile(r"(password|secret|api_key|token|authorization|otp)", re.IGNORECASE)
+SENSITIVE_KEY_RE = re.compile(
+    r"(password|passphrase|private_key|secret|api_key|token|authorization|otp)", re.IGNORECASE
+)
 BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE)
 API_KEY_RE = re.compile(r"mt5gw_[A-Za-z0-9_]+")
 

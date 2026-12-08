@@ -27,6 +27,8 @@ def _canonical_sha256(payload_dict: dict) -> str:
 
 def atomic_write_bytes(target_path: Path, raw_bytes: bytes) -> None:
     """Write bytes atomically in the same directory using flush + fsync + os.replace."""
+    if target_path.is_symlink():
+        raise StorageCorruptionError(f"Refusing to overwrite symlink/reparse target: {target_path.name}")
     target_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = target_path.with_name(f"{target_path.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}")
     try:
@@ -76,6 +78,8 @@ class AtomicJsonStore:
         allow_template_sha: bool = False,
     ) -> tuple[ModelT, bool]:
         """Load and verify model; returns (model, recovered_from_backup)."""
+        if path.is_symlink():
+            raise StorageCorruptionError(f"Refusing to read symlink/reparse config file: {path.name}")
         with self._locks.acquire(path):
             if not path.exists():
                 if default_factory is not None:

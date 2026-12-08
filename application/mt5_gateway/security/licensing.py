@@ -185,17 +185,7 @@ class OfflineLicenseVerifier:
     def activate(self, raw_json: str) -> LicensePayload:
         """Validate signed license JSON and persist atomically to config/license.lic."""
         doc = SignedLicenseDocument.model_validate_json(raw_json)
-        # Clear previous local deactivation record only if re-activating with newer/explicit activation
-        if self._activation_meta_path.exists():
-            try:
-                meta = json.loads(self._activation_meta_path.read_text(encoding="utf-8"))
-                deact = meta.get("deactivated_license_ids", [])
-                if doc.payload.license_id in deact:
-                    deact.remove(doc.payload.license_id)
-                    meta["deactivated_license_ids"] = deact
-                    atomic_write_bytes(self._activation_meta_path, json.dumps(meta, indent=2).encode("utf-8"))
-            except Exception:
-                pass
+        # Deactivated license IDs cannot be re-activated on the deactivated host; transferred licenses must carry a new ID.
         payload = self.verify_document(doc)
         atomic_write_bytes(self._path, raw_json.encode("utf-8"))
         self._audit.log(

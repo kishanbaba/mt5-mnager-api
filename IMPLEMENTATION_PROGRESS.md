@@ -1,19 +1,20 @@
 # MT5 Manager Gateway — Implementation Progress
 
-**Target Release:** V1.0 — Read-Only Monitoring & Integration Gateway (`RC2` Controlled Delivery Prep)  
+**Target Release:** V1.0 — Read-Only Monitoring & Integration Gateway (`RC3` Controlled Pilot Ready With Conditions)  
 **Platform:** Windows x64 (`Python 3.14.4` embeddable runtime, `MT5Manager 5.0.5735`)  
-**Current Status:** Technically Complete & Tested on Windows Server 2019 x64; Controlled Pilot / Pre-GA Pending External OS VMs & Legal `OD-09` Decision
+**Current Status:** All V1.0 Engineering Work & Independent RC2->RC3 Audit Complete; Awaiting External OS VMs, Dual-Host Validation & Legal `OD-09` Sign-Off for GA
 
 ---
 
 | Workstream | Scope | Status | Evidence / Artifacts |
 |---|---|---|---|
-| **Master Task 1 (Core V1.0 Build)** | All 13 milestones (`__main__`, `core`, `engine`, `security`, `services`, `interfaces`, `storage`, `RC0` ZIP) | **Done** | `application/mt5_gateway/` |
-| **Master Task 2 (RC1 Hardening & Audit)** | Compliance fixes (`OD-06`, `OD-11`, `OD-02`), 25-point security hardening, 29 tests, benchmarks, `MT5ManagerGateway_Portable_RC1.zip` | **Done (RC1 Preserved)** | `dist/MT5ManagerGateway_Portable_RC1.zip`, `docs/07-release/SECURITY_AUDIT_REPORT.md` |
-| **Master Task 3 (RC2 Commercial Delivery Prep)** | External production Ed25519 keypair, embedded production pubkey, `scripts/license_issuer.py`, NTFS ACLs (`icacls`), `setup` / `verify-license` / `verify-connectivity` CLI, `verify_compatibility.ps1`, full customer/admin/upgrade guides, `MT5ManagerGateway_Portable_RC2.zip` | **Done (Tested Cleanly)** | `dist/MT5ManagerGateway_Portable_RC2.zip`, `dist/SHA256SUMS.txt`, `docs/07-release/FINAL_RELEASE_READINESS_REPORT.md`, `docs/08-release-guides/*.md` |
+| **Master Task 1 (Core V1.0 Build)** | All 13 core modules (`__main__`, `core`, `engine`, `security`, `services`, `interfaces`, `storage`) | **PASS** | `application/mt5_gateway/` |
+| **Master Task 2 (RC1 Hardening & Traceability)** | `OD-06`/`OD-11`/`OD-02` compliance fixes, 25-point security audit, benchmarks, `RC1` ZIP | **PASS** | `dist/MT5ManagerGateway_Portable_RC1.zip` (preserved) |
+| **Master Task 3 (RC2 Commercial Prep)** | External Ed25519 keypair, offline `license_issuer.py`, NTFS ACLs, guided `setup`, guides, `RC2` ZIP | **PASS** | `dist/MT5ManagerGateway_Portable_RC2.zip` (preserved) |
+| **Master Task 4 (Independent Audit -> RC3)** | Fixed 4 audit defects (`AUD-01`..`AUD-04`), expanded to `38/38` tests, live `ManagerAPI` reconnect/read suite, `.NET` NTFS ACL verification, built & verified 20-step clean pilot `RC3` ZIP | **PASS (`PILOT READY WITH CONDITIONS`)** | `dist/MT5ManagerGateway_Portable_RC3.zip`, `dist/SHA256SUMS.txt`, `docs/07-release/FINAL_PILOT_READINESS_REPORT.md` |
 
-## Commercial Release Gate Separation
-- **Technically Complete:** Yes (V1.0 Read-Only; unverified `OD-15` callbacks disabled).
-- **Tested:** Yes (`32` automated `pytest` tests + `ruff` + `pip check` + isolated RC2 extraction on Windows Server 2019 x64).
-- **Legally Cleared:** Pending owner decision on `OD-09` MetaQuotes DLL redistribution vs customer-provided SDK workflow.
-- **Commercially Ready (GA):** Pending external VM compatibility runs (`Win 10/11`, `Server 2022/2025`), dual distinct MT5 server live benchmark (`OD-14`), and explicit owner GA / customer-licensing sign-off.
+## Pre-GA Gate Summary
+- **Technical Completeness:** **PASS**
+- **Security Validation:** **PASS** (within single-user Windows Server 2019 host; standard non-admin user account test `NOT TESTED`)
+- **External OS & Dual-Host MT5 Validation:** **PARTIAL** (`Win Server 2019` + 1 live host `PASS`; `Win 10/11`, `Server 2022/2025`, 2nd distinct MT5 host `NOT TESTED`; `OD-15` trade/margin sinks `BLOCKED`)
+- **Legal & Commercial Readiness:** **PENDING (`OD-09` & Owner Sign-Off)** — Not GA.
