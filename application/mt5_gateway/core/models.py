@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-
-T = TypeVar("T")
 
 
 class PaginationMeta(BaseModel):
@@ -18,7 +16,7 @@ class PaginationMeta(BaseModel):
     has_more: bool
 
 
-class ApiEnvelope(BaseModel, Generic[T]):
+class ApiEnvelope[T](BaseModel):
     status: Literal["ok"] = "ok"
     request_id: str
     timestamp_utc: datetime = Field(default_factory=lambda: datetime.now(UTC))

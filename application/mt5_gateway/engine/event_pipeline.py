@@ -13,7 +13,7 @@ from typing import Any
 from mt5_gateway.core.models import EventScope, GatewayEvent
 from mt5_gateway.core.paths import GatewayPaths
 from mt5_gateway.security.auth import Authenticator
-from mt5_gateway.security.authorization import AuthorizationService
+from mt5_gateway.security.authorization import AuthorizationService, mt5_wildcard_match
 from mt5_gateway.storage.event_wal import EventRecoveryWal
 
 EPHEMERAL_CHANNELS = frozenset({"ticks", "book"})
@@ -111,6 +111,8 @@ class EventPipeline:
         now_mono = time.monotonic()
         with self._lock:
             if channel in EPHEMERAL_CHANNELS and self._tick_throttle_s > 0:
+                if len(self._last_tick_emit) > 50_000:
+                    self._last_tick_emit.clear()
                 tkey = (server_id, event_type, symbol or "")
                 last_t = self._last_tick_emit.get(tkey, 0.0)
                 if (now_mono - last_t) < self._tick_throttle_s:
@@ -145,21 +147,37 @@ class EventPipeline:
                 continue
             if not self._authz.is_event_allowed(principal, event, self._login_group_resolver):
                 continue
-            if not self._matches_subscription_filter(sub, event):
+            if not self._matches_subscription_filter(sub, event, self._login_group_resolver):
                 continue
             self._enqueue_for_sub(sub, event)
 
         return event
 
     @staticmethod
-    def _matches_subscription_filter(sub: SubscriberQueue, event: GatewayEvent) -> bool:
+    def matches_subscription_filter(
+        sub: SubscriberQueue,
+        event: GatewayEvent,
+        resolve_login_group: Callable[[str, int], str | None] | None = None,
+    ) -> bool:
         if sub.scope_logins and event.scope.login not in sub.scope_logins:
             return False
         if sub.scope_symbols and event.scope.symbol not in sub.scope_symbols:
             return False
-        if sub.scope_groups and event.scope.group not in sub.scope_groups:
-            return False
+        if sub.scope_groups:
+            grp = event.scope.group
+            if grp is None and event.scope.login is not None and resolve_login_group is not None:
+                grp = resolve_login_group(event.server_id, event.scope.login)
+            if not grp or not any(mt5_wildcard_match(pat, grp) for pat in sub.scope_groups):
+                return False
         return True
+
+    @staticmethod
+    def _matches_subscription_filter(
+        sub: SubscriberQueue,
+        event: GatewayEvent,
+        resolve_login_group: Callable[[str, int], str | None] | None = None,
+    ) -> bool:
+        return EventPipeline.matches_subscription_filter(sub, event, resolve_login_group)
 
     def _signal_close(self, sub: SubscriberQueue) -> None:
         if self._loop is None:
@@ -187,7 +205,10 @@ class EventPipeline:
                 return
             sub.queue.put_nowait((sub.subscription_id, event))
 
-        self._loop.call_soon_threadsafe(_put)
+        try:
+            self._loop.call_soon_threadsafe(_put)
+        except RuntimeError:
+            pass
 
     def register_subscription(self, sub: SubscriberQueue) -> None:
         with self._lock:

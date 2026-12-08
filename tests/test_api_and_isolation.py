@@ -72,6 +72,9 @@ class FakeSupervisor:
         for u in users:
             self._login_groups[(server_id, int(u["login"]))] = str(u["group"])
 
+    def has_server(self, server_id: str) -> bool:
+        return server_id in self._users
+
     def list_server_statuses(self, allowed_server_ids: set[str] | None = None) -> list[ServerPublicInfo]:
         out = [
             ServerPublicInfo(server_id="srv_1", display_name="Server 1", state="connected"),

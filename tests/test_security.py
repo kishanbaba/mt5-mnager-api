@@ -198,14 +198,16 @@ def test_offline_ed25519_license_perpetual_machineguid_transfer_and_degraded(tmp
         lic_path,
         pub_bytes,
         audit,
-        policy_hooks=LicensePolicyHooks(enforce_machine_binding=True, enforce_expiry=False, degraded_mode_on_invalid=True, degraded_max_servers=1),
+        policy_hooks=LicensePolicyHooks(enforce_machine_binding=True, enforce_expiry=False, degraded_mode_on_invalid=True),
     )
-    # Missing license enters read-only degraded mode (max 1 server)
+    # Missing license enters read-only degraded mode with ZERO new server connections allowed (OD-06)
     st0 = verifier.get_status()
-    assert st0["valid"] is False and st0["degraded_mode"] is True and st0["max_mt5_servers"] == 1
-    verifier.assert_valid_for_servers(1)
+    assert st0["valid"] is False and st0["degraded_mode"] is True and st0["max_mt5_servers"] == 0
+    assert st0["allow_new_connections"] is False
+    assert verifier.can_establish_new_connections() is False
+    verifier.assert_valid_for_servers(0)
     with pytest.raises(LicenseError):
-        verifier.assert_valid_for_servers(2)
+        verifier.assert_valid_for_servers(1)
 
     cur_guid = read_windows_machine_guid()
     payload = LicensePayload(

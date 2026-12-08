@@ -15,8 +15,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 from mt5_gateway.core.config_schemas import AdminUserRecord, AdminUsersConfig
-from mt5_gateway.core.errors import AuthenticationError
+from mt5_gateway.core.errors import AuthenticationError, RateLimitError
 from mt5_gateway.security.api_keys import hash_secret, verify_secret
+from mt5_gateway.security.auth import TokenBucketRateLimiter
 from mt5_gateway.storage.atomic_json import AtomicJsonStore
 from mt5_gateway.storage.audit_log import JsonlLogger
 from mt5_gateway.storage.dpapi_secrets import DpapiSecretStore
@@ -91,6 +92,8 @@ class AdminAuthManager:
         self._session_ttl = timedelta(minutes=session_ttl_minutes)
         self._lock = threading.Lock()
         self._sessions: dict[str, AdminSession] = {}
+        self._max_sessions = 64
+        self._login_limiter = TokenBucketRateLimiter()
 
     def has_any_admin(self) -> bool:
         cfg, _ = self._store.read_model(self._path, AdminUsersConfig, default_factory=AdminUsersConfig)
@@ -151,6 +154,9 @@ class AdminAuthManager:
         totp_code: str | None = None,
         peer_ip: str = "127.0.0.1",
     ) -> AdminSession:
+        if not self._login_limiter.allow(f"admin_login:{peer_ip}", requests_per_minute=60, burst=15):
+            self._audit.log("admin.login_rate_limited", level="WARN", ip=peer_ip, username=username)
+            raise RateLimitError("Too many administrator login attempts.")
         cfg, _ = self._store.read_model(self._path, AdminUsersConfig, default_factory=AdminUsersConfig)
         now = datetime.now(UTC)
         rec = next((a for a in cfg.admins if a.username == username), None)
@@ -193,6 +199,12 @@ class AdminAuthManager:
             expires_at_utc=now + self._session_ttl,
         )
         with self._lock:
+            expired = [k for k, v in self._sessions.items() if now >= v.expires_at_utc]
+            for k in expired:
+                del self._sessions[k]
+            while len(self._sessions) >= self._max_sessions:
+                oldest_key = next(iter(self._sessions))
+                del self._sessions[oldest_key]
             self._sessions[sess.session_id] = sess
         self._audit.log("admin.login", username=username, ip=peer_ip, totp_verified=rec.totp_enabled)
         return sess

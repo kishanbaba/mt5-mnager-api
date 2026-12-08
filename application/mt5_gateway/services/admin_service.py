@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 import importlib.util
 import platform
+import re
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from mt5_gateway.core.config_schemas import (
+    SERVER_ID_RE,
     ApiClientRecord,
     ApplicationConfig,
     ClientPermissionPolicy,
@@ -30,6 +32,8 @@ from mt5_gateway.storage.atomic_json import AtomicJsonStore
 from mt5_gateway.storage.audit_log import JsonlLogger
 from mt5_gateway.storage.backup import BackupManager
 from mt5_gateway.storage.dpapi_secrets import DpapiSecretStore
+
+_CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}$")
 
 
 class AdminService:
@@ -168,6 +172,8 @@ class AdminService:
     ) -> dict[str, Any]:
         c_path = self._paths.config_dir / "clients.json"
         cfg, _ = self._store.read_model(c_path, ClientsConfig, default_factory=ClientsConfig)
+        if not _CLIENT_ID_RE.match(client_id):
+            raise ValidationError("client_id must match ^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}$.")
         if any(c.client_id == client_id for c in cfg.clients):
             raise ValidationError(f"Client {client_id} already exists.")
         raw_token, prefix, key_hash = generate_api_key(client_id)
@@ -229,6 +235,17 @@ class AdminService:
         cfg, _ = self._store.read_model(p_path, PermissionsConfig, default_factory=PermissionsConfig)
         return {k: v.model_dump(mode="json") for k, v in cfg.permissions.items()}
 
+    async def reconnect_server(self, actor: str, server_id: str) -> None:
+        """Restart one server worker cleanly (gateway-level lifecycle only; blocked in degraded mode)."""
+        if not SERVER_ID_RE.match(server_id):
+            raise ValidationError("Invalid server_id.")
+        if not self._sup.has_server(server_id):
+            raise NotFoundError(f"Server {server_id} not found.")
+        self._license.assert_valid_for_servers(1)
+        await self._sup.stop_server(server_id)
+        await self._sup.reload_servers()
+        self._sec_log.log("admin.server_reconnected", actor=actor, server_id=server_id)
+
     def activate_license(self, actor: str, raw_json: str) -> dict[str, Any]:
         payload = self._license.activate(raw_json)
         self._sec_log.log("admin.license_activated", actor=actor, license_id=payload.license_id)
@@ -247,7 +264,13 @@ class AdminService:
     def list_recent_events(self, server_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         if self._events is None:
             return []
-        targets = [server_id] if server_id else [s.server_id for s in self._sup.list_server_statuses()]
+        known_ids = {s.server_id for s in self._sup.list_server_statuses()}
+        if server_id is not None:
+            if not SERVER_ID_RE.match(server_id) or server_id not in known_ids:
+                raise NotFoundError(f"Unknown server_id: {server_id}")
+            targets = [server_id]
+        else:
+            targets = sorted(known_ids)
         out: list[dict[str, Any]] = []
         for sid in targets:
             evs, _, _, _ = self._events.poll_events(server_id=sid, after_seq=0, limit=limit)
@@ -294,6 +317,10 @@ class AdminService:
     def tail_application_logs(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._app_log.tail(limit)
 
+    def tail_connection_logs(self, limit: int = 100) -> list[dict[str, Any]]:
+        conn_logger = JsonlLogger(self._paths.connection_logs_dir, "conn")
+        return conn_logger.tail(limit)
+
     def export_backup(self, actor: str, *, include_secrets: bool = False, passphrase: str | None = None) -> str:
         path = self._backup.export_backup(
             label="admin", include_encrypted_secrets=include_secrets, secrets_passphrase=passphrase
@@ -302,8 +329,13 @@ class AdminService:
         return path.name
 
     def restore_backup(self, actor: str, filename: str, *, passphrase: str | None = None) -> list[str]:
+        if not filename or "/" in filename or "\\" in filename or ".." in filename or not filename.endswith(".zip"):
+            raise ValidationError("Invalid backup filename.")
         safe_name = Path(filename).name
-        target = self._paths.backups_dir / safe_name
+        target = (self._paths.backups_dir / safe_name).resolve()
+        backups_root = self._paths.backups_dir.resolve()
+        if backups_root not in target.parents:
+            raise ValidationError("Backup filename escapes backups directory.")
         restored = self._backup.restore_backup(target, secrets_passphrase=passphrase)
         self._auth.reload()
         self._sec_log.log("admin.backup_restored", actor=actor, file=safe_name, restored=restored)

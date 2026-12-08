@@ -8,6 +8,7 @@
 #>
 param(
     [string]$OutputDir = "dist",
+    [string]$ZipName = "MT5ManagerGateway_Portable.zip",
     [switch]$CreateZip = $true
 )
 
@@ -132,8 +133,8 @@ if ($ForbiddenDll) {
 }
 
 # 3. Copy gateway application, config templates, and documentation
-Copy-Item -Recurse -Force (Join-Path $RepoRoot "application\mt5_gateway") (Join-Path $StageDir "application\mt5_gateway")
-Get-ChildItem -Path (Join-Path $StageDir "application\mt5_gateway") -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+python -c "import shutil, sys; shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))" (Join-Path $RepoRoot "application\mt5_gateway") (Join-Path $StageDir "application\mt5_gateway")
+if ($LASTEXITCODE -ne 0) { throw "copytree mt5_gateway failed" }
 Copy-Item -Force (Join-Path $RepoRoot "config\*.template.json") (Join-Path $StageDir "config")
 Copy-Item -Force $ReqTxt (Join-Path $StageDir "documentation\pinned-runtime-requirements.txt")
 Copy-Item -Force (Join-Path $RepoRoot "docs\MASTER_PROJECT_SPECIFICATION.md") (Join-Path $StageDir "documentation")
@@ -144,6 +145,7 @@ Copy-Item -Force (Join-Path $RepoRoot "docs\06-licensing\OFFLINE_LICENSE_SPECIFI
 Copy-Item -Force (Join-Path $RepoRoot "docs\07-release\THIRD_PARTY_NOTICES.md") (Join-Path $StageDir "documentation")
 Copy-Item -Force (Join-Path $RepoRoot "docs\07-release\sbom_inventory.json") (Join-Path $StageDir "documentation")
 Copy-Item -Force (Join-Path $RepoRoot "docs\08-release-guides\*.md") (Join-Path $StageDir "documentation")
+Copy-Item -Force (Join-Path $RepoRoot "scripts\verify_compatibility.ps1") (Join-Path $StageDir "verify_compatibility.ps1")
 
 @"
 Customer-Provided MetaQuotes MT5Manager SDK Folder (OD-09)
@@ -173,7 +175,7 @@ if not exist "%MT5_GATEWAY_HOME%\application\site-packages\MT5Manager" (
 @"
 @echo off
 setlocal
-powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { `$_.CommandLine -match 'mt5_gateway' } | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force }"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { `$_.CommandLine -match 'mt5_gateway' } | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force }"
 echo Stopped MT5 Manager Gateway processes.
 "@ | Set-Content -Path (Join-Path $StageDir "stop_gateway.bat") -Encoding ASCII
 
@@ -209,6 +211,23 @@ set PYTHONNOUSERSITE=1
 @"
 @echo off
 setlocal
+set MT5_GATEWAY_HOME=%~dp0
+if "%MT5_GATEWAY_HOME:~-1%"=="\" set MT5_GATEWAY_HOME=%MT5_GATEWAY_HOME:~0,-1%
+set PYTHONNOUSERSITE=1
+"%MT5_GATEWAY_HOME%\application\python\python.exe" -m mt5_gateway --home "%MT5_GATEWAY_HOME%" setup
+"@ | Set-Content -Path (Join-Path $StageDir "setup_gateway.bat") -Encoding ASCII
+
+@"
+@echo off
+setlocal
+set MT5_GATEWAY_HOME=%~dp0
+if "%MT5_GATEWAY_HOME:~-1%"=="\" set MT5_GATEWAY_HOME=%MT5_GATEWAY_HOME:~0,-1%
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%MT5_GATEWAY_HOME%\verify_compatibility.ps1" -GatewayRoot "%MT5_GATEWAY_HOME%"
+"@ | Set-Content -Path (Join-Path $StageDir "verify_compatibility.bat") -Encoding ASCII
+
+@"
+@echo off
+setlocal
 set GW_ROOT=%~dp0
 set VENDOR_DIR=%GW_ROOT%vendor\mt5_sdk
 set DEST_DIR=%GW_ROOT%application\site-packages
@@ -231,7 +250,7 @@ exit /b 1
 "@ | Set-Content -Path (Join-Path $StageDir "install_mt5_sdk.bat") -Encoding ASCII
 
 if ($CreateZip) {
-    $ZipPath = Join-Path $DistRoot "MT5ManagerGateway_Portable.zip"
+    $ZipPath = Join-Path $DistRoot $ZipName
     if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
     $ZipScript = @"
 import os, sys, zipfile

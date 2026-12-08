@@ -107,7 +107,12 @@ class EventRecoveryWal:
         segs = self._segment_files()
         while len(segs) > self._max_segments:
             oldest = segs.pop(0)
+            try:
+                dropped_lines = len(oldest.read_text(encoding="utf-8", errors="replace").splitlines())
+            except OSError:
+                dropped_lines = 0
             oldest.unlink(missing_ok=True)
+            self._total_events = max(0, self._total_events - dropped_lines)
 
         # If total events exceed max_events across multiple segments, drop oldest segments first;
         # if inside a single segment, compact it to the newest max_events within retention.

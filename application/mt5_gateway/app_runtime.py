@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import ipaddress
 import uuid
 from contextlib import asynccontextmanager
@@ -12,7 +13,6 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +22,7 @@ from mt5_gateway import __version__
 from mt5_gateway.core.config_schemas import ApplicationConfig
 from mt5_gateway.core.errors import GatewayError
 from mt5_gateway.core.models import ApiErrorEnvelope, ErrorDetail
-from mt5_gateway.core.paths import GatewayPaths
+from mt5_gateway.core.paths import GatewayPaths, harden_path_permissions
 from mt5_gateway.engine.event_pipeline import EventPipeline
 from mt5_gateway.engine.supervisor import WorkerSupervisor
 from mt5_gateway.interfaces.admin_web import create_admin_router
@@ -40,8 +40,9 @@ from mt5_gateway.storage.backup import BackupManager
 from mt5_gateway.storage.dpapi_secrets import DpapiSecretStore
 from mt5_gateway.storage.migrations import ConfigMigrationRunner
 
-# Placeholder vendor Ed25519 public key (replace with vendor release keypair before commercial build)
-_DEFAULT_PLACEHOLDER_PUBKEY = Ed25519PrivateKey.generate().public_key().public_bytes_raw()
+# Production Ed25519 public verification key ONLY (private signing key is stored offline outside repo/package)
+_PRODUCTION_ED25519_PUBKEY_B64 = "f3AmmudIbwcw2tgEPAljyCy6WAGX1oZCSFFGOaNyjYY="
+_PRODUCTION_ED25519_PUBKEY = base64.b64decode(_PRODUCTION_ED25519_PUBKEY_B64)
 
 
 @dataclass
@@ -98,6 +99,7 @@ def ensure_local_admin_tls_cert(paths: GatewayPaths, cfg: ApplicationConfig) -> 
             encryption_algorithm=serialization.NoEncryption(),
         ),
     )
+    harden_path_permissions(key_path)
     atomic_write_bytes(cert_path, cert.public_bytes(serialization.Encoding.PEM))
     return cert_path, key_path
 
@@ -142,7 +144,7 @@ def build_gateway_runtime(
     )
     license_verifier = OfflineLicenseVerifier(
         paths.config_dir / "license.lic",
-        license_public_key_bytes or _DEFAULT_PLACEHOLDER_PUBKEY,
+        license_public_key_bytes or _PRODUCTION_ED25519_PUBKEY,
         sec_log,
         policy_hooks=license_policy_hooks,
     )
@@ -199,15 +201,31 @@ def _attach_common_middlewares(app: FastAPI, runtime: GatewayRuntime) -> None:
     async def request_guard_middleware(request: Request, call_next):
         request.state.request_id = f"req_{uuid.uuid4().hex[:16]}"
         cl = request.headers.get("content-length")
-        if cl and int(cl) > runtime.app_config.max_request_body_bytes:
-            return JSONResponse(
-                status_code=413,
-                content=ApiErrorEnvelope(
-                    request_id=request.state.request_id,
-                    error=ErrorDetail(code="PAYLOAD_TOO_LARGE", message="Request body exceeds configured limit."),
-                ).model_dump(mode="json"),
-            )
-        return await call_next(request)
+        if cl:
+            try:
+                cl_int = int(cl)
+            except ValueError:
+                return JSONResponse(
+                    status_code=400,
+                    content=ApiErrorEnvelope(
+                        request_id=request.state.request_id,
+                        error=ErrorDetail(code="VALIDATION_ERROR", message="Invalid Content-Length header."),
+                    ).model_dump(mode="json"),
+                )
+            if cl_int > runtime.app_config.max_request_body_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content=ApiErrorEnvelope(
+                        request_id=request.state.request_id,
+                        error=ErrorDetail(code="PAYLOAD_TOO_LARGE", message="Request body exceeds configured limit."),
+                    ).model_dump(mode="json"),
+                )
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     @app.exception_handler(GatewayError)
     async def gateway_error_handler(request: Request, exc: GatewayError) -> JSONResponse:

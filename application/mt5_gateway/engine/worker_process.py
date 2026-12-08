@@ -103,7 +103,17 @@ def run_worker(bootstrap: WorkerBootstrapPayload) -> int:
         for line in rfile:
             if not line.strip():
                 continue
-            req = WorkerRpcRequest.model_validate_json(line)
+            try:
+                req = WorkerRpcRequest.model_validate_json(line)
+            except Exception as exc:
+                err_resp = WorkerRpcResponse(
+                    req_id="invalid",
+                    ok=False,
+                    error_code="INVALID_IPC_FRAME",
+                    error_message=f"Malformed IPC request frame: {exc}",
+                )
+                _send_line(sock, send_lock, err_resp.model_dump(mode="json"))
+                continue
             if req.op == "__shutdown__":
                 break
             try:

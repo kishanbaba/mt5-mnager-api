@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from mt5_gateway.core.config_schemas import ApplicationConfig
-from mt5_gateway.core.errors import AuthorizationError, ValidationError
+from mt5_gateway.core.config_schemas import SERVER_ID_RE, ApplicationConfig, ServerScopePolicy
+from mt5_gateway.core.errors import AuthorizationError, LicenseError, NotFoundError, ValidationError
 from mt5_gateway.core.models import (
     AccountMetrics,
     GatewayEvent,
@@ -81,7 +81,48 @@ class CentralGatewayService:
             raise ValidationError(f"Requested date range exceeds maximum allowed window of {cap} days.")
         return f, t
 
+    def _validate_server_id(self, server_id: str) -> None:
+        if not SERVER_ID_RE.match(server_id):
+            raise ValidationError("Invalid server_id format; must match ^[a-z0-9][a-z0-9_-]{1,31}$.")
+
+    def _validate_explicit_group(self, scope: ServerScopePolicy, group: str | None) -> None:
+        if not group:
+            return
+        if any(mt5_wildcard_match(dg, group) for dg in scope.denied_groups):
+            raise AuthorizationError("Requested group is explicitly denied.")
+        if scope.allowed_groups and any(
+            mt5_wildcard_match(ag, group) or mt5_wildcard_match(group, ag) for ag in scope.allowed_groups
+        ):
+            return
+        if not scope.allowed_logins:
+            raise AuthorizationError("Requested group is outside client scope.")
+
+    def _validate_explicit_logins(
+        self, scope: ServerScopePolicy, logins: list[int] | None, login_groups: dict[int, str]
+    ) -> None:
+        if not logins:
+            return
+        for lid in logins:
+            if not self._authz.is_login_and_group_allowed(scope, login=lid, group=login_groups.get(lid)):
+                raise AuthorizationError(f"Requested login {lid} is outside client scope.")
+
+    def _validate_explicit_symbol(self, scope: ServerScopePolicy, symbol: str | None) -> None:
+        if symbol and not self._authz.is_symbol_allowed(scope, symbol):
+            raise AuthorizationError(f"Requested symbol '{symbol}' is outside client scope.")
+
+    def _is_row_symbol_allowed(self, scope: ServerScopePolicy, symbol: str | None) -> bool:
+        if not symbol:
+            return True
+        return self._authz.is_symbol_allowed(scope, symbol)
+
     def _check_operational_license(self) -> None:
+        """Per OD-06: valid license required to establish/query live MT5 connections; invalid enters degraded mode."""
+        lic = self._license.get_status()
+        if not lic["valid"]:
+            raise LicenseError(
+                f"Gateway is in read-only degraded mode ({lic.get('reason', 'invalid_license')}): "
+                "new MT5 server connections are disabled; monitoring and cached event recovery remain available."
+            )
         enabled_count = sum(1 for s in self._sup.list_server_statuses() if s.state != "disabled")
         self._license.assert_valid_for_servers(enabled_count)
 
@@ -117,6 +158,7 @@ class CentralGatewayService:
         return {
             "ready": bool(lic["valid"]) and connected > 0,
             "license_valid": bool(lic["valid"]),
+            "degraded_mode": bool(lic.get("degraded_mode", False)),
             "authorized_servers_connected": connected,
             "authorized_servers_total": len(servers),
         }
@@ -156,15 +198,15 @@ class CentralGatewayService:
     async def get_server_detail(
         self, principal: ClientPrincipal, server_id: str, *, interface: str = "rest"
     ) -> ServerPublicInfo:
+        self._validate_server_id(server_id)
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "servers:read")
         self._authz.get_server_scope(principal, server_id, "servers:read")
         items = self._sup.list_server_statuses({server_id})
         if not items:
-            from mt5_gateway.core.errors import NotFoundError
             raise NotFoundError(f"Unknown server_id: {server_id}")
         info = items[0]
-        if info.state == "connected":
+        if info.state == "connected" and self._license.get_status()["valid"]:
             st = await self._sup.call(server_id, "get_status")
             info = info.model_copy(
                 update={
@@ -180,6 +222,7 @@ class CentralGatewayService:
     async def get_user(
         self, principal: ClientPrincipal, server_id: str, login: int, *, interface: str = "rest"
     ) -> UserProfile:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "users:read")
@@ -199,14 +242,17 @@ class CentralGatewayService:
         offset: int = 0,
         interface: str = "rest",
     ) -> tuple[list[UserProfile], PaginationMeta]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "users:read")
         scope = self._authz.get_server_scope(principal, server_id, "users:read")
-        if group and any(mt5_wildcard_match(dg, group) for dg in scope.denied_groups):
-            raise AuthorizationError("Requested group is explicitly denied.")
+        self._validate_explicit_group(scope, group)
         raw_users = await self._sup.call(server_id, "list_users", {"group": group or "*", "logins": logins})
         self._sup.update_login_group_cache(server_id, raw_users)
+        login_groups = {int(u["login"]): str(u["group"]) for u in raw_users}
+        if logins:
+            self._validate_explicit_logins(scope, logins, login_groups)
 
         authorized: list[UserProfile] = []
         for raw in raw_users:
@@ -234,6 +280,7 @@ class CentralGatewayService:
     async def get_account(
         self, principal: ClientPrincipal, server_id: str, login: int, *, interface: str = "rest"
     ) -> AccountMetrics:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "accounts:read")
@@ -254,11 +301,15 @@ class CentralGatewayService:
         offset: int = 0,
         interface: str = "rest",
     ) -> tuple[list[AccountMetrics], PaginationMeta]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "accounts:read")
         scope = self._authz.get_server_scope(principal, server_id, "accounts:read")
+        self._validate_explicit_group(scope, group)
         login_groups = await self._resolve_user_map(server_id, group)
+        if logins:
+            self._validate_explicit_logins(scope, logins, login_groups)
         raw_accounts = await self._sup.call(server_id, "list_accounts", {"group": group or "*", "logins": logins})
 
         authorized: list[AccountMetrics] = []
@@ -323,13 +374,18 @@ class CentralGatewayService:
         offset: int = 0,
         interface: str = "rest",
     ) -> tuple[list[dict[str, Any]], PaginationMeta]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "positions:read")
         scope = self._authz.get_server_scope(principal, server_id, "positions:read")
+        self._validate_explicit_group(scope, group)
+        self._validate_explicit_symbol(scope, symbol)
         if login is not None:
             await self._authorize_single_login(principal, server_id, login, "positions:read")
         login_groups = await self._resolve_user_map(server_id, group)
+        if logins:
+            self._validate_explicit_logins(scope, logins, login_groups)
         raw = await self._sup.call(
             server_id, "list_positions", {"login": login, "group": group, "logins": logins, "symbol": symbol}
         )
@@ -339,6 +395,7 @@ class CentralGatewayService:
             if self._authz.is_login_and_group_allowed(
                 scope, login=int(p["login"]), group=login_groups.get(int(p["login"]))
             )
+            and self._is_row_symbol_allowed(scope, str(p.get("symbol") or ""))
         ]
         filtered = sort_items(filtered, sort_by, sort_order, {"position_ticket", "login", "symbol", "volume", "profit", "time_create_msc"})
         return paginate(filtered, limit, offset)
@@ -346,12 +403,14 @@ class CentralGatewayService:
     async def get_position_by_ticket(
         self, principal: ClientPrincipal, server_id: str, ticket: int, *, interface: str = "rest"
     ) -> dict[str, Any]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "positions:read")
-        self._authz.get_server_scope(principal, server_id, "positions:read")
+        scope = self._authz.get_server_scope(principal, server_id, "positions:read")
         pos = await self._sup.call(server_id, "get_position_by_ticket", {"ticket": ticket})
         await self._authorize_single_login(principal, server_id, int(pos["login"]), "positions:read")
+        self._validate_explicit_symbol(scope, str(pos.get("symbol") or ""))
         return pos
 
     async def list_orders(
@@ -367,13 +426,18 @@ class CentralGatewayService:
         offset: int = 0,
         interface: str = "rest",
     ) -> tuple[list[dict[str, Any]], PaginationMeta]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "orders:read")
         scope = self._authz.get_server_scope(principal, server_id, "orders:read")
+        self._validate_explicit_group(scope, group)
+        self._validate_explicit_symbol(scope, symbol)
         if login is not None:
             await self._authorize_single_login(principal, server_id, login, "orders:read")
         login_groups = await self._resolve_user_map(server_id, group)
+        if logins:
+            self._validate_explicit_logins(scope, logins, login_groups)
         raw = await self._sup.call(
             server_id, "list_orders", {"login": login, "group": group, "logins": logins, "symbol": symbol}
         )
@@ -383,18 +447,21 @@ class CentralGatewayService:
             if self._authz.is_login_and_group_allowed(
                 scope, login=int(o["login"]), group=login_groups.get(int(o["login"]))
             )
+            and self._is_row_symbol_allowed(scope, str(o.get("symbol") or ""))
         ]
         return paginate(filtered, limit, offset)
 
     async def get_order_by_ticket(
         self, principal: ClientPrincipal, server_id: str, ticket: int, *, interface: str = "rest"
     ) -> dict[str, Any]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "orders:read")
-        self._authz.get_server_scope(principal, server_id, "orders:read")
+        scope = self._authz.get_server_scope(principal, server_id, "orders:read")
         order = await self._sup.call(server_id, "get_order", {"ticket": ticket})
         await self._authorize_single_login(principal, server_id, int(order["login"]), "orders:read")
+        self._validate_explicit_symbol(scope, str(order.get("symbol") or ""))
         return order
 
     async def list_order_history(
@@ -411,10 +478,13 @@ class CentralGatewayService:
         offset: int = 0,
         interface: str = "rest",
     ) -> tuple[list[dict[str, Any]], PaginationMeta]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "orders:read")
         scope = self._authz.get_server_scope(principal, server_id, "orders:read")
+        self._validate_explicit_group(scope, group)
+        self._validate_explicit_symbol(scope, symbol)
         f_dt, t_dt = self._validate_date_range(from_utc, to_utc)
         if login is not None:
             await self._authorize_single_login(principal, server_id, login, "orders:read")
@@ -430,6 +500,7 @@ class CentralGatewayService:
             if self._authz.is_login_and_group_allowed(
                 scope, login=int(o["login"]), group=login_groups.get(int(o["login"]))
             )
+            and self._is_row_symbol_allowed(scope, str(o.get("symbol") or ""))
         ]
         return paginate(filtered, limit, offset)
 
@@ -451,14 +522,19 @@ class CentralGatewayService:
         offset: int = 0,
         interface: str = "rest",
     ) -> tuple[list[dict[str, Any]], PaginationMeta]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "deals:read")
         scope = self._authz.get_server_scope(principal, server_id, "deals:read")
+        self._validate_explicit_group(scope, group)
+        self._validate_explicit_symbol(scope, symbol)
         f_dt, t_dt = self._validate_date_range(from_utc, to_utc)
         if login is not None:
             await self._authorize_single_login(principal, server_id, login, "deals:read")
         login_groups = await self._resolve_user_map(server_id, group)
+        if logins:
+            self._validate_explicit_logins(scope, logins, login_groups)
         raw = await self._sup.call(
             server_id,
             "list_deals",
@@ -478,6 +554,7 @@ class CentralGatewayService:
             and self._authz.is_login_and_group_allowed(
                 scope, login=int(d["login"]), group=login_groups.get(int(d["login"]))
             )
+            and self._is_row_symbol_allowed(scope, str(d.get("symbol") or ""))
         ]
         filtered = sort_items(filtered, sort_by, sort_order, {"deal_ticket", "login", "symbol", "volume", "profit", "time_msc"})
         return paginate(filtered, limit, offset)
@@ -485,12 +562,14 @@ class CentralGatewayService:
     async def get_deal_by_ticket(
         self, principal: ClientPrincipal, server_id: str, ticket: int, *, interface: str = "rest"
     ) -> dict[str, Any]:
+        self._validate_server_id(server_id)
         self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "deals:read")
-        self._authz.get_server_scope(principal, server_id, "deals:read")
+        scope = self._authz.get_server_scope(principal, server_id, "deals:read")
         deal = await self._sup.call(server_id, "get_deal", {"ticket": ticket})
         await self._authorize_single_login(principal, server_id, int(deal["login"]), "deals:read")
+        self._validate_explicit_symbol(scope, str(deal.get("symbol") or ""))
         return deal
 
     # ---------------- Symbols & Prices ----------------
@@ -872,10 +951,12 @@ class CentralGatewayService:
         limit: int = 100,
         interface: str = "rest",
     ) -> dict[str, Any]:
-        self._check_operational_license()
+        # OD-06: cached event WAL recovery & monitoring remain available read-only even in degraded mode
+        self._validate_server_id(server_id)
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "events:read")
-        self._authz.get_server_scope(principal, server_id, "events:read")
+        scope = self._authz.get_server_scope(principal, server_id, "events:read")
+        self._validate_explicit_group(scope, group)
 
         raw_events, earliest, gap, next_seq = self._events.poll_events(
             server_id=server_id, after_seq=after_seq, limit=min(limit * 4, 2000)
@@ -888,7 +969,7 @@ class CentralGatewayService:
                 continue
             if login is not None and ev.scope.login != login:
                 continue
-            if group is not None and ev.scope.group != group:
+            if group is not None and not (ev.scope.group and mt5_wildcard_match(group, ev.scope.group)):
                 continue
             filtered.append(ev)
             if len(filtered) >= limit:
@@ -910,7 +991,6 @@ class CentralGatewayService:
         limit: int = 100,
         interface: str = "rest",
     ) -> dict[str, Any]:
-        self._check_operational_license()
         self._authz.assert_interface(principal, interface)
         self._authz.assert_capability(principal, "events:read")
         cursors = cursors or {}

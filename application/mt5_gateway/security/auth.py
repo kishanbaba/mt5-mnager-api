@@ -55,15 +55,18 @@ def resolve_client_ip(
     x_forwarded_for: str | None,
     trusted_proxies: list[str],
 ) -> str:
-    """Trust X-Forwarded-For ONLY when the immediate TCP peer is in trusted_proxies."""
-    if x_forwarded_for and trusted_proxies and ip_in_cidrs(peer_ip, trusted_proxies):
-        candidate = x_forwarded_for.split(",")[0].strip()
+    """Trust X-Forwarded-For ONLY when peer is in trusted_proxies, walking right-to-left past trusted hops."""
+    if not (x_forwarded_for and trusted_proxies and ip_in_cidrs(peer_ip, trusted_proxies)):
+        return peer_ip
+    hops = [h.strip() for h in x_forwarded_for.split(",") if h.strip()]
+    for hop in reversed(hops):
         try:
-            ipaddress.ip_address(candidate)
-            return candidate
+            ipaddress.ip_address(hop)
         except ValueError:
             return peer_ip
-    return peer_ip
+        if not ip_in_cidrs(hop, trusted_proxies):
+            return hop
+    return hops[0] if hops else peer_ip
 
 
 class TokenBucketRateLimiter:

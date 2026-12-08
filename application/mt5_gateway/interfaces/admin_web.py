@@ -41,14 +41,15 @@ _ADMIN_HTML = """<!DOCTYPE html>
 <nav id="tabs">
   <button onclick="show('dashboard')" class="active">Dashboard</button>
   <button onclick="show('servers')">MT5 Servers</button>
+  <button onclick="show('connections')">Connection Status</button>
   <button onclick="show('clients')">API Clients</button>
   <button onclick="show('permissions')">Permissions</button>
-  <button onclick="show('events')">Events</button>
+  <button onclick="show('events')">Subscriptions &amp; Events</button>
   <button onclick="show('license')">License</button>
   <button onclick="show('settings')">Settings</button>
   <button onclick="show('seclogs')">Security Logs</button>
   <button onclick="show('applogs')">App Logs</button>
-  <button onclick="show('backup')">Backup &amp; Diagnostics</button>
+  <button onclick="show('backup')">Backup &amp; Recovery</button>
 </nav>
 <main>
   <div id="loginBox" class="card">
@@ -110,6 +111,7 @@ async function show(sec) {
   const map = {
     dashboard: "/admin/api/dashboard",
     servers: "/admin/api/servers",
+    connections: "/admin/api/logs/connection",
     clients: "/admin/api/clients",
     permissions: "/admin/api/permissions",
     events: "/admin/api/events",
@@ -177,7 +179,7 @@ def create_admin_router(
     router = APIRouter(prefix="/admin", tags=["Local Administration"])
 
     def _assert_admin_network(request: Request) -> str:
-        peer_ip = request.client.host if request.client else "127.0.0.1"
+        peer_ip = request.client.host if request.client else "0.0.0.0"
         resolved = resolve_client_ip(peer_ip, request.headers.get("x-forwarded-for"), app_config.trusted_proxies)
         if not app_config.admin_allow_remote:
             if resolved not in ("127.0.0.1", "::1"):
@@ -199,7 +201,15 @@ def create_admin_router(
     @router.get("", response_class=HTMLResponse)
     def admin_index(request: Request) -> HTMLResponse:
         _assert_admin_network(request)
-        return HTMLResponse(_ADMIN_HTML)
+        return HTMLResponse(
+            _ADMIN_HTML,
+            headers={
+                "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none';",
+                "X-Frame-Options": "DENY",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
 
     @router.post("/api/login")
     def admin_login(request: Request, response: Response, body: AdminLoginBody) -> dict[str, Any]:
@@ -210,6 +220,8 @@ def create_admin_router(
         response.set_cookie(
             key="mt5gw_admin_sess",
             value=sess.session_id,
+            path="/admin",
+            max_age=3600,
             httponly=True,
             samesite="strict",
             secure=app_config.admin_tls_enabled or app_config.tls_enabled,
@@ -222,7 +234,7 @@ def create_admin_router(
     ) -> dict[str, bool]:
         _assert_admin_network(request)
         admin_auth.logout(mt5gw_admin_sess)
-        response.delete_cookie("mt5gw_admin_sess")
+        response.delete_cookie("mt5gw_admin_sess", path="/admin")
         return {"ok": True}
 
     @router.post("/api/totp/provision")
@@ -287,6 +299,17 @@ def create_admin_router(
         await admin_service.delete_server(user, server_id)
         return {"ok": True}
 
+    @router.post("/api/servers/{server_id}/reconnect")
+    async def reconnect_server(
+        request: Request,
+        server_id: str,
+        mt5gw_admin_sess: str | None = Cookie(default=None),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ) -> dict[str, Any]:
+        user = _require_session(request, mt5gw_admin_sess=mt5gw_admin_sess, x_csrf_token=x_csrf_token)
+        await admin_service.reconnect_server(user, server_id)
+        return {"ok": True, "server_id": server_id}
+
     @router.get("/api/clients")
     def get_clients(request: Request, mt5gw_admin_sess: str | None = Cookie(default=None)) -> dict[str, Any]:
         _require_session(request, mt5gw_admin_sess=mt5gw_admin_sess)
@@ -348,23 +371,27 @@ def create_admin_router(
         return admin_service.dashboard_summary(user)["license"]
 
     @router.post("/api/license/activate")
-    def activate_license(
+    async def activate_license(
         request: Request,
         body: LicenseActivateBody,
         mt5gw_admin_sess: str | None = Cookie(default=None),
         x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ) -> dict[str, Any]:
         user = _require_session(request, mt5gw_admin_sess=mt5gw_admin_sess, x_csrf_token=x_csrf_token)
-        return admin_service.activate_license(user, body.license_json)
+        res = admin_service.activate_license(user, body.license_json)
+        await admin_service._sup.reload_servers()
+        return res
 
     @router.post("/api/license/deactivate")
-    def deactivate_license(
+    async def deactivate_license(
         request: Request,
         mt5gw_admin_sess: str | None = Cookie(default=None),
         x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ) -> dict[str, Any]:
         user = _require_session(request, mt5gw_admin_sess=mt5gw_admin_sess, x_csrf_token=x_csrf_token)
-        return admin_service.deactivate_license_for_transfer(user)
+        res = admin_service.deactivate_license_for_transfer(user)
+        await admin_service._sup.reload_servers()
+        return res
 
     @router.get("/api/settings")
     def get_settings(request: Request, mt5gw_admin_sess: str | None = Cookie(default=None)) -> dict[str, Any]:
@@ -394,6 +421,13 @@ def create_admin_router(
     ) -> dict[str, Any]:
         _require_session(request, mt5gw_admin_sess=mt5gw_admin_sess)
         return {"entries": admin_service.tail_application_logs(min(limit, 500))}
+
+    @router.get("/api/logs/connection")
+    def get_connection_logs(
+        request: Request, limit: int = 100, mt5gw_admin_sess: str | None = Cookie(default=None)
+    ) -> dict[str, Any]:
+        _require_session(request, mt5gw_admin_sess=mt5gw_admin_sess)
+        return {"entries": admin_service.tail_connection_logs(min(limit, 500))}
 
     @router.post("/api/backup/export")
     def export_backup(

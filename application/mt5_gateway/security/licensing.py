@@ -46,12 +46,11 @@ class SignedLicenseDocument(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class LicensePolicyHooks:
-    """Owner-approved licensing policy: perpetual, MachineGuid soft-bind, max 2 activations, degraded mode."""
+    """Owner-approved licensing policy (OD-06): perpetual, MachineGuid soft-bind, max 2 activations, zero new connections in degraded mode."""
 
     enforce_machine_binding: bool = True
-    enforce_expiry: bool = False  # Perpetual valid licenses do not expire
+    enforce_expiry: bool = False  # Valid perpetual licenses never expire through ordinary passage of time
     degraded_mode_on_invalid: bool = True
-    degraded_max_servers: int = 1
 
 
 def canonical_license_bytes(payload: LicensePayload) -> bytes:
@@ -98,18 +97,45 @@ class OfflineLicenseVerifier:
     ) -> None:
         self._path = license_path
         self._activation_meta_path = license_path.with_name("license_activation_state.json")
+        self._revocation_path = license_path.with_name("license_revocations.json")
         self._public_key = Ed25519PublicKey.from_public_bytes(public_key_bytes)
         self._audit = audit_logger
         self._hooks = policy_hooks or LicensePolicyHooks()
 
-    def _check_transfer_revoked(self, license_id: str) -> bool:
-        if not self._activation_meta_path.exists():
-            return False
-        try:
-            meta = json.loads(self._activation_meta_path.read_text(encoding="utf-8"))
-            return license_id in meta.get("deactivated_license_ids", [])
-        except Exception:
-            return False
+    def _is_revoked(self, license_id: str) -> bool:
+        if self._activation_meta_path.exists():
+            try:
+                meta = json.loads(self._activation_meta_path.read_text(encoding="utf-8"))
+                if license_id in meta.get("deactivated_license_ids", []) or license_id in meta.get("revoked_license_ids", []):
+                    return True
+            except Exception:
+                return True
+        if self._revocation_path.exists():
+            try:
+                rev = json.loads(self._revocation_path.read_text(encoding="utf-8"))
+                if license_id in rev.get("revoked_license_ids", []):
+                    return True
+            except Exception:
+                return True
+        return False
+
+    def revoke_license(self, license_id: str, reason: str = "revoked") -> None:
+        """Record a license ID as locally revoked so validation fails and degraded mode engages."""
+        data: dict[str, Any] = {"revoked_license_ids": [], "reasons": {}}
+        if self._revocation_path.exists():
+            try:
+                loaded = json.loads(self._revocation_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    data.update(loaded)
+            except Exception:
+                pass
+        rev_ids = list(data.setdefault("revoked_license_ids", []))
+        if license_id not in rev_ids:
+            rev_ids.append(license_id)
+        data["revoked_license_ids"] = rev_ids
+        data.setdefault("reasons", {})[license_id] = reason
+        atomic_write_bytes(self._revocation_path, json.dumps(data, indent=2).encode("utf-8"))
+        self._audit.log("license.revoked", level="WARN", license_id=license_id, reason=reason)
 
     def verify_document(self, doc: SignedLicenseDocument) -> LicensePayload:
         """Verify Ed25519 signature, machine binding, activation count, and transfer state."""
@@ -122,8 +148,9 @@ class OfflineLicenseVerifier:
             self._audit.log("license.validation_failed", level="WARN", reason="invalid_signature")
             raise LicenseError("Offline license signature verification failed.") from exc
 
-        if self._check_transfer_revoked(doc.payload.license_id):
-            raise LicenseError("License was deactivated on this machine for offline transfer.")
+        if self._is_revoked(doc.payload.license_id):
+            self._audit.log("license.validation_failed", level="WARN", reason="revoked_or_transferred", license_id=doc.payload.license_id)
+            raise LicenseError("License was deactivated or revoked and cannot be validated.")
 
         if (
             self._hooks.enforce_expiry
@@ -214,14 +241,15 @@ class OfflineLicenseVerifier:
         return receipt
 
     def get_status(self) -> dict[str, Any]:
-        """Return current verified license state including degraded_mode flag."""
+        """Return current verified license state including strict OD-06 degraded_mode flag."""
         if not self._path.exists():
             return {
                 "valid": False,
                 "degraded_mode": self._hooks.degraded_mode_on_invalid,
                 "activated": False,
                 "reason": "not_activated",
-                "max_mt5_servers": self._hooks.degraded_max_servers if self._hooks.degraded_mode_on_invalid else 0,
+                "max_mt5_servers": 0,
+                "allow_new_connections": False,
                 "machine_guid": read_windows_machine_guid(),
                 "entitlements": {},
             }
@@ -239,6 +267,7 @@ class OfflineLicenseVerifier:
                 "max_activations": payload.max_activations,
                 "expires_at_utc": payload.expires_at_utc.isoformat() if payload.expires_at_utc else None,
                 "max_mt5_servers": payload.max_mt5_servers,
+                "allow_new_connections": True,
                 "machine_guid": read_windows_machine_guid(),
                 "entitlements": payload.entitlements,
             }
@@ -248,18 +277,25 @@ class OfflineLicenseVerifier:
                 "degraded_mode": self._hooks.degraded_mode_on_invalid,
                 "activated": True,
                 "reason": str(exc),
-                "max_mt5_servers": self._hooks.degraded_max_servers if self._hooks.degraded_mode_on_invalid else 0,
+                "max_mt5_servers": 0,
+                "allow_new_connections": False,
                 "machine_guid": read_windows_machine_guid(),
                 "entitlements": {},
             }
 
+    def can_establish_new_connections(self) -> bool:
+        """Per OD-06: invalid/degraded licenses must never establish new MT5 server connections."""
+        return bool(self.get_status()["valid"])
+
     def assert_valid_for_servers(self, server_count: int) -> None:
-        """Enforce license limits; in degraded mode allow read-only operation up to degraded_max_servers."""
+        """Enforce license limits; degraded mode prohibits any new MT5 server connections."""
         st = self.get_status()
-        if not st["valid"] and not st.get("degraded_mode"):
-            raise LicenseError(f"License invalid: {st.get('reason', 'unknown')}")
+        if not st["valid"]:
+            if server_count > 0 or not st.get("degraded_mode"):
+                raise LicenseError(
+                    f"Read-only degraded mode: cannot establish MT5 server connections ({st.get('reason', 'invalid_license')})."
+                )
+            return
         limit = int(st["max_mt5_servers"])
         if server_count > limit:
-            raise LicenseError(
-                f"Configured enabled servers ({server_count}) exceed {'degraded ' if st.get('degraded_mode') else ''}limit ({limit})."
-            )
+            raise LicenseError(f"Configured enabled servers ({server_count}) exceed licensed limit ({limit}).")

@@ -3,8 +3,46 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+
+def _system32_exe(name: str) -> str:
+    sys_root = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    return str(sys_root / "System32" / name)
+
+
+def _current_windows_sid() -> str | None:
+    if os.name != "nt":
+        return None
+    try:
+        raw = subprocess.check_output([_system32_exe("whoami.exe"), "/user", "/fo", "csv", "/nh"], text=True, timeout=5)
+        sid = raw.strip().split(",")[-1].strip().strip('"')
+        return sid if sid.startswith("S-1-") else None
+    except Exception:
+        return None
+
+
+def harden_path_permissions(target: Path) -> bool:
+    """Apply restrictive Windows NTFS DACLs (owner SID + Administrators + SYSTEM only)."""
+    if os.name != "nt" or not target.exists():
+        return False
+    sid = _current_windows_sid()
+    inherit = "(OI)(CI)F" if target.is_dir() else "F"
+    grants = [f"*S-1-5-32-544:{inherit}", f"*S-1-5-18:{inherit}"]
+    if sid:
+        grants.insert(0, f"*{sid}:{inherit}")
+    try:
+        res = subprocess.run(
+            [_system32_exe("icacls.exe"), str(target), "/inheritance:r", "/grant:r", *grants],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +104,16 @@ class GatewayPaths:
             self.backups_dir,
         ):
             p.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt" and not os.environ.get("PYTEST_CURRENT_TEST"):
+            self.apply_ntfs_acls()
+
+    def apply_ntfs_acls(self) -> dict[str, bool]:
+        """Restrict sensitive directories (secure, certificates, config) on Windows NTFS."""
+        return {
+            "secure": harden_path_permissions(self.secure_dir),
+            "certificates": harden_path_permissions(self.certificates_dir),
+            "config": harden_path_permissions(self.config_dir),
+        }
 
     def server_mt5_data_path(self, server_id: str) -> Path:
         """Return isolated ManagerAPI data_path for a single server worker."""

@@ -35,6 +35,34 @@ CONFIG_FILES = (
 )
 
 
+_ALLOWED_ARCHIVE_PREFIXES = ("config/", "secure/")
+_ALLOWED_ARCHIVE_EXACT = frozenset(
+    {
+        "manifest.json",
+        "config/application.json",
+        "config/servers.json",
+        "config/clients.json",
+        "config/permissions.json",
+        "config/admin_users.json",
+        "config/license.lic",
+        "secure/protected_secrets.enc",
+    }
+)
+
+
+def _safe_stage_path(stage: Path, member_name: str) -> Path:
+    norm = member_name.replace("\\", "/")
+    if norm.startswith("/") or ".." in norm.split("/"):
+        raise ValidationError(f"Unsafe path in backup archive: {member_name}")
+    if norm not in _ALLOWED_ARCHIVE_EXACT:
+        raise ValidationError(f"Unexpected entry in backup archive: {member_name}")
+    resolved_stage = stage.resolve()
+    target = (resolved_stage / norm).resolve()
+    if resolved_stage not in target.parents and target != resolved_stage:
+        raise ValidationError(f"Path escape detected in backup archive: {member_name}")
+    return target
+
+
 def _derive_key(passphrase: str, salt: bytes) -> bytes:
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
@@ -116,7 +144,13 @@ class BackupManager:
         with tempfile.TemporaryDirectory(prefix="mt5gw_restore_") as tmp_dir:
             stage = Path(tmp_dir)
             with zipfile.ZipFile(archive_path, "r") as zf:
-                zf.extractall(stage)
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    target = _safe_stage_path(stage, info.filename)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info, "r") as src, open(target, "wb") as dst:
+                        dst.write(src.read())
 
             manifest_file = stage / "manifest.json"
             if not manifest_file.exists():
@@ -126,7 +160,7 @@ class BackupManager:
 
             # 1. Verify all SHA-256 digests and schemas in staging first
             for arc, expected_sha in files_map.items():
-                staged_file = stage / arc
+                staged_file = _safe_stage_path(stage, arc)
                 if not staged_file.exists():
                     raise ValidationError(f"Missing archived file listed in manifest: {arc}")
                 actual_sha = hashlib.sha256(staged_file.read_bytes()).hexdigest()

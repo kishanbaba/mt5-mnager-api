@@ -135,9 +135,9 @@ class WorkerSupervisor:
         servers_cfg, _ = self._store.read_model(
             self._paths.config_dir / "servers.json", ServersConfig, default_factory=ServersConfig
         )
-        enabled_defs = [s for s in servers_cfg.servers if s.enabled]
-        if enabled_defs:
-            self._license.assert_valid_for_servers(len(enabled_defs))
+        lic_status = self._license.get_status()
+        lic_valid = bool(lic_status["valid"])
+        max_allowed = int(lic_status.get("max_mt5_servers", 0)) if lic_valid else 0
 
         desired = {s.server_id: s for s in servers_cfg.servers}
         for old_id in list(self._workers.keys()):
@@ -145,19 +145,46 @@ class WorkerSupervisor:
                 await self.stop_server(old_id)
                 del self._workers[old_id]
 
+        enabled_started = 0
         for srv_id, sdef in desired.items():
             existing = self._workers.get(srv_id)
             if existing is None:
                 mw = _ManagedWorker(definition=sdef, state="disabled" if not sdef.enabled else "disconnected")
                 self._workers[srv_id] = mw
                 if sdef.enabled:
-                    self._start_worker_loop(mw)
+                    if not lic_valid:
+                        mw.state = "degraded"
+                        mw.last_error_message = (
+                            f"Degraded mode: new MT5 server connections disabled ({lic_status.get('reason', 'invalid_license')})."
+                        )
+                        self._log.log("worker.blocked_degraded_mode", level="WARN", server_id=srv_id)
+                    elif enabled_started < max_allowed:
+                        self._start_worker_loop(mw)
+                        enabled_started += 1
+                    else:
+                        mw.state = "degraded"
+                        mw.last_error_message = f"License limit ({max_allowed}) reached."
             else:
                 existing.definition = sdef
+                already_connected = existing.state == "connected" and existing.task is not None and not existing.task.done()
                 if not sdef.enabled and existing.task is not None:
                     await self.stop_server(srv_id)
-                elif sdef.enabled and (existing.task is None or existing.task.done()):
-                    self._start_worker_loop(existing)
+                elif sdef.enabled:
+                    if already_connected:
+                        enabled_started += 1
+                    elif not lic_valid:
+                        existing.state = "degraded"
+                        existing.last_error_message = (
+                            f"Degraded mode: new MT5 server connections disabled ({lic_status.get('reason', 'invalid_license')})."
+                        )
+                        self._log.log("worker.blocked_degraded_mode", level="WARN", server_id=srv_id)
+                    elif enabled_started < max_allowed:
+                        if existing.task is None or existing.task.done():
+                            self._start_worker_loop(existing)
+                        enabled_started += 1
+                    else:
+                        existing.state = "degraded"
+                        existing.last_error_message = f"License limit ({max_allowed}) reached."
 
     def _start_worker_loop(self, mw: _ManagedWorker) -> None:
         mw.stop_requested = False
@@ -191,6 +218,14 @@ class WorkerSupervisor:
         srv_id = mw.definition.server_id
         delay = mw.definition.reconnect_min_delay_s
         while not mw.stop_requested and self._started:
+            lic_status = self._license.get_status()
+            if not lic_status["valid"]:
+                mw.state = "degraded"
+                mw.last_error_message = (
+                    f"Degraded mode: new MT5 server connections blocked ({lic_status.get('reason', 'invalid_license')})."
+                )
+                self._log.log("worker.blocked_degraded_mode", level="WARN", server_id=srv_id)
+                break
             mw.state = "connecting" if mw.reconnect_attempts == 0 else "reconnecting"
             pwd = self._secrets.get_secret(mw.definition.password_secret_id)
             if not pwd:
@@ -272,10 +307,12 @@ class WorkerSupervisor:
                 return
             hello = WorkerHello.model_validate_json(hello_line.decode("utf-8"))
             mw = self._workers.get(hello.server_id)
-            if mw is None or not secrets.compare_digest(mw.ipc_token, hello.ipc_auth_token):
+            if mw is None or not mw.ipc_token or not secrets.compare_digest(mw.ipc_token, hello.ipc_auth_token):
                 self._log.log("worker.ipc_auth_failed", level="WARN", server_id=hello.server_id)
                 writer.close()
                 return
+            # Consume one-time bootstrap token so no second connection can impersonate this worker
+            mw.ipc_token = ""
 
             mw.reader = reader
             mw.writer = writer
@@ -320,6 +357,8 @@ class WorkerSupervisor:
             self._log.log("worker.ipc_error", level="WARN", error=str(exc))
         finally:
             writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
 
     def list_server_statuses(self, allowed_server_ids: set[str] | None = None) -> list[ServerPublicInfo]:
         result: list[ServerPublicInfo] = []
